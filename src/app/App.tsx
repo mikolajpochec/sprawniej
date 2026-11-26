@@ -17,6 +17,7 @@ import { WhatsNewPage } from '@/features/whatsnew/WhatsNewPage'
 import { Gate } from './Gate'
 import { NotFound } from './NotFound'
 import { Shell } from './Shell'
+import { Scrollbars } from '@/components/Scrollbars'
 
 function Home() {
   const first = useData((s) => Object.values(s.teams).find((t) => !s.me || t.members.includes(s.me.login)))
@@ -51,6 +52,7 @@ export function App() {
         </Gate>
       </Router>
       <Toaster position="bottom-right" />
+      <Scrollbars />
     </TooltipProvider>
   )
 }

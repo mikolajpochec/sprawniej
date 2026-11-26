@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.12.0'
+export const APP_VERSION = '1.12.1'
 
 export interface Release {
   version: string
@@ -18,6 +18,12 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.12.1',
+    date: '2026-12-07',
+    title: 'Quieter scrollbars',
+    notes: ['Scrollbars are thin and only show while you scroll or point at the edge of a list. Drag them to move fast'],
+  },
   {
     version: '1.12.0',
     date: '2026-12-07',

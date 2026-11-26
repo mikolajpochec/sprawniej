@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.12.1: Quieter scrollbars
+*2026-12-07*
+
+- Scrollbars are thin and only show while you scroll or point at the edge of a list. Drag them to move fast
+
 ## 1.12.0: Change a status from the list
 *2026-12-07*
 

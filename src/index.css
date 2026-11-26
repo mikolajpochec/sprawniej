@@ -161,3 +161,38 @@
 .hljs-number, .hljs-literal { color: #fdba74; }
 .hljs-title, .hljs-section, .hljs-function { color: #93c5fd; }
 .hljs-type, .hljs-class { color: #f9a8d4; }
+
+/* Native scrollbars stay hidden everywhere; src/components/Scrollbars.tsx draws thin ones of our own over the edge. */
+* {
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+.sprawniej-scrollbars {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+}
+.sprawniej-scrollbar {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sprawniej-scrollbar-thumb {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.22);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.25s, background-color 0.15s, width 0.12s, height 0.12s;
+}
+.sprawniej-scrollbar[data-state="shown"] .sprawniej-scrollbar-thumb {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: 0.1s, 0.15s, 0.12s, 0.12s;
+}
+.sprawniej-scrollbar[data-active="true"] .sprawniej-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.38);
+}
