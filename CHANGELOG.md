@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.12.2: Status menu closes on a second click
+*2026-12-07*
+
+- Clicking an issue’s status icon in a list again closes its status menu
+
 ## 1.12.1: Quieter scrollbars
 *2026-12-07*
 

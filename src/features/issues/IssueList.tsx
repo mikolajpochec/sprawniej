@@ -113,7 +113,7 @@ function RowStatus({ issue }: { issue: Issue }) {
           const picking = e.defaultPrevented
           e.preventDefault()
           e.stopPropagation()
-          if (!picking) setOpen(true)
+          if (!picking) setOpen((o) => !o)
         }}
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
