@@ -66,6 +66,7 @@ Icons are in `src/features/issues/icons.tsx`. Don't draw new versions elsewhere.
 - Show the save state quietly in the top bar ("Saved", "Saving…", "Offline: your changes are safe on this device").
   Don't interrupt people with dialogs for normal syncing.
 - Works on a phone: the sidebar becomes a sheet, boards scroll sideways.
+- No native scrollbars. `src/components/Scrollbars.tsx` draws one thin overlay thumb for whichever box was just scrolled or whose edge the pointer is near; it fades out after a moment and can be dragged. New scrolling boxes get it for free, nothing to wrap.
 
 ## Do and don't
 
