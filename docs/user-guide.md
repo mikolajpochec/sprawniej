@@ -191,7 +191,7 @@ you and stays on this device.
 **My issues** (in the sidebar) shows everything assigned to you, in every status, finished ones included. To hide
 the finished ones, open **Display** and turn off **Show finished issues**.
 
-- **List:** rows grouped by status. Sub-issues sit just under their parent.
+- **List:** rows grouped by status. Sub-issues sit just under their parent. Click an issue's status icon to change its status right there (with several picked, all of them change).
 - **Board:** a column per status, with cards. Empty columns wait under **Hidden columns** on the right, together
   with statuses the tab leaves out (like **Done** on the Active tab). Drop a card on one to move the issue there; the
   column then shows up with that card in it.
