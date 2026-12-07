@@ -46,3 +46,11 @@ export function selectionClick(e: MouseEvent, id: string): boolean {
   e.preventDefault()
   return true
 }
+
+/**
+ * The issues a change made on one row applies to: every picked issue when this one is among them, otherwise just
+ * this one (like the menus S, P, A and L).
+ */
+export function changeTargets(id: string, picked: string[]): string[] {
+  return picked.includes(id) ? picked : [id]
+}

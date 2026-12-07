@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.11.2'
+export const APP_VERSION = '1.12.0'
 
 export interface Release {
   version: string
@@ -18,6 +18,12 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.12.0',
+    date: '2026-12-07',
+    title: 'Change a status from the list',
+    notes: ['Click an issue’s status icon in a list to change its status right there. With several issues picked, it changes all of them'],
+  },
   {
     version: '1.11.2',
     date: '2026-11-19',

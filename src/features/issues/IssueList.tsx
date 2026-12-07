@@ -6,6 +6,8 @@ import { DndContext, DragOverlay, useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { PersonAvatar } from '@/components/Avatar'
+import { Picker } from '@/components/Picker'
+import { updateIssue } from '@/data/actions'
 import { LabelChip } from '@/components/LabelChip'
 import { nestChildren, type Group } from '@/data/select'
 import { issueRef, useData } from '@/data/store'
@@ -21,7 +23,8 @@ import { SubIssueCount } from './SubIssueCount'
 import { TitleText } from './TitleText'
 import { dragAnnouncements } from './dragText'
 import { CarryCount } from './CarryCount'
-import { selectionClick, useSelection } from './selection'
+import { changeTargets, selectionClick, useSelection } from './selection'
+import { useStatusItems } from './pickers'
 import { AUTO_SCROLL, groupDropId, useIssueDrag } from './useIssueDrag'
 
 interface RowProps {
@@ -64,7 +67,7 @@ export function IssueRow({ issue, depth = 0, dragRef, dragProps, style, ghost, l
       >
         <PriorityIcon priority={issue.priority} />
         <span className="hidden min-w-[4.75rem] shrink-0 whitespace-nowrap text-muted-foreground tabular-nums sm:inline">{issueRef(issue)}</span>
-        <StatusIcon status={issue.status} />
+        {lifted ? <StatusIcon status={issue.status} /> : <RowStatus issue={issue} />}
         <span className={cn('min-w-0 truncate', closed && 'text-muted-foreground')}>
           <TitleText title={issue.title} />
         </span>
@@ -78,6 +81,46 @@ export function IssueRow({ issue, depth = 0, dragRef, dragProps, style, ghost, l
         </span>
       </Link>
     </IssueMenu>
+  )
+}
+
+/** the status icon on a row: click it to change the status right there (of every picked issue, when this one is picked) */
+function RowStatus({ issue }: { issue: Issue }) {
+  const items = useStatusItems(issue.team)
+  const [open, setOpen] = useState(false)
+  const name = items.find((i) => i.value === issue.status)?.label ?? issue.status
+  return (
+    <Picker
+      placeholder="Change status…"
+      items={items}
+      value={issue.status}
+      open={open}
+      onOpenChange={setOpen}
+      onSelect={(status) => {
+        for (const id of changeTargets(issue.id, useSelection.getState().ids)) {
+          const it = useData.getState().issues[id]
+          if (it && it.status !== status) updateIssue(id, { status })
+        }
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`Status of ${issueRef(issue)}: ${name}. Change it`}
+        className="-m-1 flex shrink-0 rounded p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        // a button inside the row's link: it opens the menu, not the issue, and doesn't start a drag
+        onClick={(e) => {
+          // ⌘/Shift-click picks the row (the row's own handler already did), it doesn't open the menu
+          const picking = e.defaultPrevented
+          e.preventDefault()
+          e.stopPropagation()
+          if (!picking) setOpen(true)
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <StatusIcon status={issue.status} />
+      </button>
+    </Picker>
   )
 }
 

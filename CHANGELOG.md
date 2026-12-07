@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.12.0: Change a status from the list
+*2026-12-07*
+
+- Click an issue’s status icon in a list to change its status right there. With several issues picked, it changes all of them
+
 ## 1.11.2: Filters stay open
 *2026-11-19*
 
