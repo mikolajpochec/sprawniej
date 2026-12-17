@@ -97,7 +97,14 @@ the join link (kept in `localStorage` for 30 minutes, rebuilt from what `readJoi
 `src/features/onboarding/afterConnect.ts`). Below the steps, "Sign in with a GitHub key" leads to the key, with a
 yellow warning (`KeyWarning` in `KeyStep.tsx`). On a phone or tablet, and in Safari, the key is shown straight away
 with the reason (`signInWay.ts`). A key that stops working shows the GitHub CLI's steps first, and Settings shows
-key users the warning and "Switch to the GitHub CLI" (or, on a phone or in Safari, why not). A connect link opened
+key users the warning and "Switch to the GitHub CLI" (or, on a phone or in Safari, why not).
+
+Keys go away slowly and keep working meanwhile. Someone signed in with a key, where the GitHub CLI can be used, is
+asked once to switch, a few seconds after a workspace opens and never over another dialog (`src/app/KeyNudge.tsx`).
+"Remind me later" asks again the next day; "Keep using the key" turns it into a gentler reminder a week later, and
+each reminder closed puts the next one another week off. When to ask next is kept in this browser's
+`localStorage` per GitHub account (`sprawniej:key-nudge:<login>`, `src/features/onboarding/keyNudge.ts`), never in a
+workspace, so every browser asks on its own. A time more than a week ahead (the clock was set back) counts as due. A connect link opened
 in Safari or on a phone shows "Copy this link" instead of Connect, to open it in another browser. Signing in with a
 key, or going back, forgets the join link kept for after connecting.
 

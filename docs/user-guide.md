@@ -29,8 +29,11 @@ haven't used for a month connects again with a new link.
 on a computer. Otherwise sign in with a GitHub key (below the steps, or straight away on a phone or in Safari). A key is like a password
 that lets Sprawniej save your work. Sprawniej opens GitHub with everything filled in, you press the green
 **Generate token** button and copy the key back. It is the less safe way (anyone who gets it from the browser can
-open and change every repository your GitHub account can), and Sprawniej will stop accepting keys in a future version. If you signed in with a key,
-**Settings** shows how to switch to the GitHub CLI.
+open and change every repository your GitHub account can), and Sprawniej will stop accepting keys in a future version. Until then
+your key keeps working. If you signed in with a key, Sprawniej asks you once to switch to the GitHub CLI. **Switch now**
+shows the steps, **Remind me later** asks again the next day, and **Keep using the key** turns it into a short
+reminder about once a week, which **Not now** puts off for another week. **Settings** › **Profile** always shows how
+to switch. On a phone or in Safari it doesn't ask, as the GitHub CLI can't be used there.
 
 The first time you open your team's issues, four short tips show you around. You can see them again from the
 **Help** page (**Show the tour again**).
