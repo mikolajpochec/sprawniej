@@ -5,7 +5,7 @@
  * checks the connector's signed hello, then seals each request, and answers the connector didn't seal are not
  * believed (connector/gh-sprawniej/protocol.ts).
  */
-import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, readShortCode, sameMac, SEALED_PATH, sealRequest, sessionKey } from '../../connector/gh-sprawniej/protocol.ts'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, readShortCode, sameMac, SEALED_PATH, sealRequest, sessionKey } from '@connector/protocol.ts'
 
 export { CONNECTOR_HEADER, DEFAULT_PORT }
 

@@ -16,7 +16,7 @@
     "jsx": "react-jsx",
 
     /* Imports */
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "@connector/*": ["./connector/gh-sprawniej/*"] },
 
     /* Linting */
     "strict": true,

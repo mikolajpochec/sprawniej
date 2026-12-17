@@ -315,14 +315,18 @@ What it doesn't solve:
 
 ## Before a release
 
-1. Publish `connector/gh-sprawniej` as its own repository, `mikolajpochec/gh-sprawniej` (the name gh needs, and what
-   `CONNECTOR_INSTALL` in `src/config.ts` points at), and release it before merging the app. Release only `build.sh`
-   builds, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
-   `-linux-arm64`, `-windows-amd64.exe`), from CI with a pinned Bun version and build attestations, with protected
-   tags, so nobody needs Bun and an install can be checked (`gh attestation verify`). Say what `--pin` means for
-   updates. A pinned install doesn't upgrade, so the "update the connector" message has to mention it.
-2. `protocol.ts` is then copied into the app. Add a test that fails when the two copies differ, and a protocol version
-   in the hello so either side can say the other is too old.
+1. The code stays in this repository; the app imports `protocol.ts` as `@connector/protocol.ts`, so there is one
+   copy. gh installs an extension only from a repository named `gh-…` (`gh extension install` refuses other names),
+   so make an empty public `mikolajpochec/gh-sprawniej` (what `CONNECTOR_INSTALL` in `src/config.ts` points at) to
+   hold the releases only. gh takes a binary extension from the latest release, so nothing else is needed there.
+   A workflow here builds with `build.sh` on a tag (pinned Bun), attests the builds
+   (`actions/attest-build-provenance`, so `gh attestation verify --repo mikolajpochec/sprawniej` checks an install)
+   and uploads them to a release there, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`,
+   `-linux-amd64`, `-linux-arm64`, `-windows-amd64.exe`). Uploading to the other repository needs a secret allowed to
+   write its releases. Release it before merging the app. Say what `--pin` means for updates. A pinned install
+   doesn't upgrade, so the "update the connector" message has to mention it.
+2. People update the connector later than the app (or not at all). Add a protocol version to the hello so either
+   side can say the other is too old.
 3. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
    needs a rule in the connector first, so release the connector before the app that uses it. Add a test that runs every call in `src/github/api.ts` through
    `rules.ts` across repositories of each kind, so a new call without a rule fails in CI.
@@ -336,6 +340,5 @@ What it doesn't solve:
    the link on Linux (including a browser installed as a snap) and Windows (PowerShell's input, the path). Only macOS
    was checked. Check that gh sets `GH_PATH` for extensions on each.
 7. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
-   release on its own. A rolled-back build that doesn't know the connector would send `connector:…` to GitHub as a
-   key, so never roll back past it.
+   release on its own.
 8. Pick the version and add the changelog entry. The user guide already has a section.

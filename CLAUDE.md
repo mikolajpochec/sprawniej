@@ -70,7 +70,8 @@ extension (`protocol.ts` is shared with the app; tests in `tests/connector-*.tes
 - **The connector goes first.** It passes on only the calls the app makes (`connector/gh-sprawniej/rules.ts`). A new
   call to GitHub, a call with other parameters or body, or a new top folder in a workspace (`OURS`) needs a rule in the
   connector and a connector release before the app that uses it is merged, or people's saves get refused. The
-  connector is released from its own repository (docs/gh-connector.md, "Before a release").
+  connector's builds are published as releases of `mikolajpochec/gh-sprawniej`, as gh installs only from a `gh-…`
+  repository; its code stays here (docs/gh-connector.md, "Before a release").
 
 ## Commits
 Title line only, plain words. No AI attribution trailers.
