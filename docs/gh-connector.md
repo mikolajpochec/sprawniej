@@ -33,11 +33,11 @@ Safari get then.
 gh extension install mikolajpochec/gh-sprawniej   # once
 gh sprawniej            # connects a browser; starts the connector in the background first when it doesn't run
 gh sprawniej stop       # stops the connector running in the background
-gh sprawniej setup      # the questions again (start at login, open the browser by itself)
+gh sprawniej setup      # the question again (start at login)
 gh sprawniej forget     # disconnects every browser (while it runs or not)
 ```
 
-The first `gh sprawniej` in a terminal asks two questions (one on Windows), npm style, each answered with Enter for
+The first `gh sprawniej` in a terminal asks one question (none on Windows), npm style, answered with Enter for
 the default (`setup.ts`). Ctrl+C there stops it with nothing changed. Starting at login (default yes) writes a LaunchAgent on macOS
 (`~/Library/LaunchAgents/io.github.mikolajpochec.sprawniej-connector.plist`, started with `launchctl bootstrap
 gui/<uid>`) or a systemd user service on Linux (`~/.config/systemd/user/sprawniej-connector.service`, `systemctl
@@ -48,11 +48,11 @@ person set for their whole session (`launchctl setenv`, `environment.d`), and th
 `BUN_OPTIONS` doesn't apply, as the service runs Bun itself; that is the person's own environment, out of scope as
 below. Windows isn't offered this yet. Answering no stops it, removes the file and tells systemd to forget it; a
 service that fails to start is taken away the same way. A folder it can't write to (some managed Macs lock
-`~/Library/LaunchAgents`) is said, and the answers are still kept. The other question is whether to open the browser by itself
-when a link is made. The answers are in `settings.json` next to the pairings. Runs without a terminal (scripts)
+`~/Library/LaunchAgents`) is said, and the answers are still kept. The answer is in `settings.json` next to the pairings (an `open` field
+from an older version is ignored, and dropped when the question is asked again). Runs without a terminal (scripts)
 ask nothing.
 
-`serve` is the connector alone. It shows and opens no link (on macOS what it says goes to
+`serve` is the connector alone. It shows no link (on macOS what it says goes to
 `~/Library/Logs/sprawniej-connector.log`, where links must not end up). A running connector notes its process in
 `running-<port>.json`.
 
@@ -76,8 +76,7 @@ few seconds until it gets the port, which writes a line to its log each time.
 
 From a checkout, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at
 login then runs `main.ts` from this checkout, whatever branch is checked out. For a local build of the app, start
-it with `gh sprawniej --no-open --app http://localhost:5173/` (tests and manual checks always pass `--no-open`, so
-nothing opens in the person's own browser). The first run asks its questions with `--app` or `--port`
+it with `gh sprawniej --app http://localhost:5173/`. The first run asks its questions with `--app` or `--port`
 too. Starting at login then uses that address and port, so the question names them. The Vite
 development server accepts a link to any port (`--port`); a build, also in `vite preview`, only to 47615.
 
@@ -107,12 +106,11 @@ Removing the extension alone leaves the LaunchAgent or service, which then fails
 
 ## How a browser is connected
 
-1. `gh sprawniej` opens `#/connect/47615/<code>`. The code connects as the account gh used when it was made and works
-   once, for ten minutes. Wrong tries don't end it (it is 16 random bytes; a limit would only let anything on the
-   computer stop people from connecting). On macOS and Linux the link never goes into a program's arguments, where
-   other people on the computer could read it (`open.ts`). macOS gets it through AppleScript's input, Linux opens a
-   page only the person can read, which moves on to the link. On Windows PowerShell gets it through its input, but
-   then has to hand it to the browser as an argument.
+1. `gh sprawniej` shows `#/connect/47615/<code>` in the terminal. The code connects as the account gh used when it
+   was made and works once, for ten minutes. Wrong tries don't end it (it is 16 random bytes; a limit would only let
+   anything on the computer stop people from connecting). It never opens the browser itself: the default browser may
+   not be the one Sprawniej is open in, and opening it would put the link in a program's arguments, where other
+   people on the computer could read it. The person opens the link where Sprawniej is, or types the short code.
 
    Next to the link it shows a short code for the same thing (8 letters and digits from Crockford's base 32, shown as
    `K7F2-QXM9`, made by `newShortCode` in `protocol.ts`), to type on the sign-in screen when opening the link isn't
@@ -260,8 +258,7 @@ seldom gets through (two requests while the page goes away), and the unused pair
   (under a second, short lock). Each program lets go only of its own, and after 5 seconds of waiting it says another
   connector is busy. A program that ended while its number was given to a new one keeps others waiting until the lock
   is 10 minutes old. Saving goes through a fresh file so a planted link isn't followed, and anything half written is
-  removed under the lock. The page opened on Linux is removed after a minute, or when the program that opened it
-  stops. On Windows the owner and permission checks are skipped (`chmod` does little there; the folder is in the
+  removed under the lock. On Windows the owner and permission checks are skipped (`chmod` does little there; the folder is in the
   person's profile). A damaged file means browsers connect again and never
   crashes the connector. A folder it can't write to does stop it with an error.
 
@@ -307,8 +304,8 @@ What it doesn't solve:
 ## Limits
 
 - **Safari doesn't work.** It blocks an https page from calling http://127.0.0.1 (WebKit bug 171934, still open when
-  checked 2026-12-16). Phones don't work either, as there is no `gh` there. `gh sprawniej` opens the computer's
-  default browser, so with Safari as the default the connect page says to copy the link into another one.
+  checked 2026-12-16). Phones don't work either, as there is no `gh` there. A connect link opened in Safari says
+  to open it in another browser.
 - **Chrome asks once** whether the page may reach apps on this device (Local Network Access). That is why connecting
   starts with a click. Edge and Firefox are expected to work but were not tried yet; only Chrome on macOS was.
 - **It has to run.** Starting at login takes care of that on macOS and Linux. While it's stopped, changes wait in the

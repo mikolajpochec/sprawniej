@@ -6,7 +6,7 @@ person's own setup.
 
 ## Never
 
-- Drive the person's own Chrome, or open their default browser. Every connector run gets `--no-open`.
+- Drive the person's own Chrome. (The connector never opens a browser itself.)
 - Use or stop their connector (port 47615), their installed `gh sprawniej`, or their settings in
   `~/.config/sprawniej-connector`. Run this checkout's connector on a port of its own, with settings in a scratch
   folder.
@@ -29,7 +29,7 @@ bunx vite preview --port 5299 --strictPort
 Use a scratch folder (`$S` below) for its settings and a free port (`47617`; a second person gets `47618`):
 
 ```sh
-XDG_CONFIG_HOME=$S/cfg bun connector/gh-sprawniej/main.ts --no-open --port 47617 --app http://localhost:5299/ > $S/connector.out 2>&1 &
+XDG_CONFIG_HOME=$S/cfg bun connector/gh-sprawniej/main.ts --port 47617 --app http://localhost:5299/ > $S/connector.out 2>&1 &
 ```
 
 - It starts the connector in the background and prints a link, then waits until a browser uses it (10 minutes at
