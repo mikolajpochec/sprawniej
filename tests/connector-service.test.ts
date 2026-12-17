@@ -238,6 +238,16 @@ describe('how the setup reads', () => {
     await setup(p, { atLogin: true }, c.io)
     expect(c.kinds[c.said.findIndex((l) => /no longer/.test(l))]).toBe('ok')
   })
+  test('a run for another address of Sprawniej says which one starting at login will use', async () => {
+    const c = computer(['', ''])
+    await setup(p, {}, c.io, { app: 'http://localhost:5173/' })
+    expect(c.hints[0]).toContain('http://localhost:5173/')
+  })
+  test('the published one isn’t named', async () => {
+    const c = computer(['', ''])
+    await setup(p, {}, c.io)
+    expect(c.hints[0]).not.toContain('http')
+  })
   test('not offered here: marked as information', async () => {
     const c = computer([''])
     await setup(null, {}, c.io)

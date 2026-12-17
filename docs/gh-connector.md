@@ -83,8 +83,8 @@ few seconds until it gets the port, which writes a line to its log each time.
 From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at
 login then runs `main.ts` from this checkout, whatever branch is checked out. For a local build of the app, start
 it with `gh sprawniej --no-open --app http://localhost:5173/` (tests and manual checks always pass `--no-open`, so
-nothing opens in the person's own browser). A run with `--app` or `--port` asks no first-run questions, as it would
-make the connector at login trust that address; `gh sprawniej setup --app …` does so on purpose. The Vite
+nothing opens in the person's own browser). The first run asks its questions with `--app` or `--port`
+too. Starting at login then uses that address and port, so the question names them. The Vite
 development server accepts a link to any port (`--port`); a build, also in `vite preview`, only to 47615.
 
 From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). For a local
