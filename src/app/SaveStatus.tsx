@@ -19,7 +19,7 @@ export function SaveStatus() {
     offline: {
       icon: <CloudOff className="size-4" />,
       label: detail ? 'Connector is off' : 'Offline',
-      tip: detail ? `${detail} Your changes are safe on this device until then.` : pending ? 'You’re offline. Your changes are safe on this device and will be saved when you’re back online.' : 'You’re offline. Changes you make are kept on this device.',
+      tip: detail ? `${detail} Your changes are safe on this device and will be saved once it runs.` : pending ? 'You’re offline. Your changes are safe on this device and will be saved when you’re back online.' : 'You’re offline. Changes you make are kept on this device.',
     },
     error: { icon: <CloudAlert className="size-4 text-urgent" />, label: 'Not saved yet', tip: `Your changes are safe on this device. We’ll keep trying.${detail ? ` ${detail}` : ''}` },
     'bad-key': { icon: <KeyRound className="size-4 text-urgent" />, label: connector ? 'Not connected' : 'Key expired', tip: connector && detail ? detail : 'Your GitHub key stopped working. Make a new one to keep saving.' },

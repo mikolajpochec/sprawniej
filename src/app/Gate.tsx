@@ -153,7 +153,15 @@ function BadKeyDialog() {
           <DialogTitle>Connect to GitHub again</DialogTitle>
           <DialogDescription>{why} Your changes are safe on this device and will be saved once you do.</DialogDescription>
           <div className="flex gap-3">
-            <Button onClick={() => void workspace()?.syncNow()}>
+            <Button
+              onClick={() => {
+                // connected again in another tab: take that connection
+                void Promise.resolve(useSession.persist.rehydrate()).then(() => {
+                  if (useSession.getState().token !== token) location.reload()
+                  else void workspace()?.syncNow()
+                })
+              }}
+            >
               <RefreshCw /> Try again
             </Button>
             <Button variant="ghost" onClick={() => setUseKey(true)}>
@@ -166,8 +174,17 @@ function BadKeyDialog() {
   return (
     <Dialog open={bad}>
       <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
-        <DialogTitle>Your GitHub key stopped working</DialogTitle>
-        <DialogDescription>Keys expire after a while. Make a new one and paste it below. Your changes are safe on this device and will be saved once you do.</DialogDescription>
+        {useKey ? (
+          <>
+            <DialogTitle>Sign in with a GitHub key</DialogTitle>
+            <DialogDescription>Make a key and paste it below. Your changes are safe on this device and will be saved once you do.</DialogDescription>
+          </>
+        ) : (
+          <>
+            <DialogTitle>Your GitHub key stopped working</DialogTitle>
+            <DialogDescription>Keys expire after a while. Make a new one and paste it below. Your changes are safe on this device and will be saved once you do.</DialogDescription>
+          </>
+        )}
         <KeyStep
           intro={<></>}
           onDone={async (t, me) => {
@@ -178,6 +195,11 @@ function BadKeyDialog() {
             location.reload()
           }}
         />
+        {useKey && (
+          <Button variant="ghost" className="w-fit" onClick={() => setUseKey(false)}>
+            Back to the GitHub CLI
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -187,7 +209,8 @@ export function Gate({ children }: { children: ReactNode }) {
   const [loc] = useLocation()
   const { token, user, workspace: repo } = useSession()
   if (loc.startsWith('/join/')) return <JoinWizard />
-  if (loc.startsWith('/connect/')) return <ConnectScreen />
+  // a new link in the same tab (the connector opened another) starts the screen over
+  if (loc.startsWith('/connect/')) return <ConnectScreen key={loc} />
   if (!token || !user) return <Welcome />
   if (!repo) return <PickWorkspace />
   return <OpenWorkspace>{children}</OpenWorkspace>

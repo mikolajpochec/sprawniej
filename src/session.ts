@@ -44,3 +44,25 @@ export const useSession = create<Session>()(
     { name: 'sprawniej-session' },
   ),
 )
+
+/**
+ * Another tab signed in as someone else, connected this browser again or signed out: the key saved there isn't the
+ * one this tab uses. This tab then starts over with the new one, so it never keeps asking with a key that is gone.
+ */
+export function tokenChangedElsewhere(e: { key: string | null; newValue: string | null }, mine: string): boolean {
+  if (e.key !== 'sprawniej-session') return false
+  if (e.newValue === null) return mine !== ''
+  try {
+    const saved = (JSON.parse(e.newValue) as { state?: { token?: unknown } }).state?.token
+    return typeof saved === 'string' && saved !== mine
+  } catch {
+    return false
+  }
+}
+
+/** starts this tab over when another one changes who is signed in (tokenChangedElsewhere) */
+export function watchOtherTabs() {
+  window.addEventListener('storage', (e) => {
+    if (tokenChangedElsewhere(e, useSession.getState().token)) location.reload()
+  })
+}

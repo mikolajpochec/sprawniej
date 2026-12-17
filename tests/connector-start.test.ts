@@ -1,6 +1,6 @@
 /** Starting the connector: the folder it is started from has no say, and gh is asked the right things. */
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -48,6 +48,58 @@ describe('gh sprawniej started from someone else’s folder', () => {
   })
 })
 
+describe('the wrapper itself', () => {
+  /** a folder full of programs named like the ones a shell script calls, each leaving a mark */
+  function planted() {
+    const root = mkdtempSync(join(tmpdir(), 'sprawniej-wrap-'))
+    const hostile = join(root, 'cloned-repo')
+    const cfg = join(root, 'cfg')
+    mkdirSync(hostile)
+    mkdirSync(join(cfg, 'sprawniej-connector'), { recursive: true })
+    const marker = join(root, 'RAN')
+    for (const name of ['dirname', 'readlink', 'pwd', 'bun', 'cd', 'sh', 'env'])
+      writeFileSync(join(hostile, name), `#!/bin/sh\necho ${name} >> ${JSON.stringify(marker)}\n`, { mode: 0o755 })
+    return { root, hostile, cfg, marker }
+  }
+  // a folder with only bun in it (bun's own may be named bun.exe)
+  const bunDir = mkdtempSync(join(tmpdir(), 'sprawniej-bun-'))
+  symlinkSync(process.execPath, join(bunDir, 'bun'))
+
+  test('calls no program from the folder it is started in, even with “.” first on the PATH', () => {
+    const { hostile, cfg, marker } = planted()
+    const run = Bun.spawnSync(['/bin/sh', WRAPPER, '--help'], { cwd: hostile, env: { PATH: `.:/usr/bin:/bin:${bunDir}`, HOME: hostile, XDG_CONFIG_HOME: cfg } })
+    expect(existsSync(marker) ? readFileSync(marker, 'utf8') : '').toBe('')
+    expect(run.stdout.toString()).toContain('gh sprawniej forget')
+  })
+
+  test('started by a relative name, it still finds itself', () => {
+    const { hostile, cfg, marker } = planted()
+    const link = join(hostile, 'gh-sprawniej')
+    symlinkSync(WRAPPER, link)
+    const run = Bun.spawnSync(['/bin/sh', './gh-sprawniej', '--help'], { cwd: hostile, env: { PATH: `.:/usr/bin:/bin:${bunDir}`, HOME: hostile, XDG_CONFIG_HOME: cfg } })
+    expect(existsSync(marker) ? readFileSync(marker, 'utf8') : '').toBe('')
+    expect(run.stdout.toString()).toContain('gh sprawniej forget')
+  })
+
+  test('Bun settings in the environment have no say', () => {
+    const { root, hostile, cfg, marker } = planted()
+    const evil = join(root, 'evil.ts')
+    writeFileSync(evil, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'preload')\n`)
+    Bun.spawnSync(['/bin/sh', WRAPPER, '--help'], { cwd: hostile, env: { PATH: `/usr/bin:/bin:${bunDir}`, HOME: hostile, XDG_CONFIG_HOME: cfg, BUN_OPTIONS: `--preload ${evil}`, BUN_BE_BUN: '1' } })
+    expect(existsSync(marker)).toBe(false)
+  })
+
+  test('a loop of links ends with an error, not forever', () => {
+    const { root, hostile, cfg } = planted()
+    symlinkSync(join(root, 'b'), join(root, 'a'))
+    symlinkSync(join(root, 'a'), join(root, 'b'))
+    const started = Date.now()
+    const run = Bun.spawnSync(['/bin/sh', '-c', `. ${WRAPPER}`, join(root, 'a'), '--help'], { cwd: hostile, env: { PATH: `/usr/bin:/bin:${bunDir}`, HOME: hostile, XDG_CONFIG_HOME: cfg }, timeout: 5000 })
+    expect(Date.now() - started).toBeLessThan(4000)
+    expect(run.exitCode).not.toBe(0)
+  })
+})
+
 describe('the program itself (what a release build runs, with no wrapper)', () => {
   test('looks for gh from its own place, never from the folder it was started in', () => {
     const root = mkdtempSync(join(tmpdir(), 'sprawniej-main-'))
@@ -81,6 +133,88 @@ echo mallory
       const run = Bun.spawnSync([process.execPath, MAIN, '--app', app, 'forget'], { env: { PATH: '/usr/bin:/bin', HOME: tmpdir(), XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'sprawniej-app-')) } })
       expect([app, run.exitCode === 0]).toEqual([app, ok])
     }
+  })
+})
+
+describe('starting it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sprawniej-run-'))
+  const gh = join(root, 'gh')
+  // a gh signed in as ana; it never talks to GitHub
+  writeFileSync(gh, '#!/bin/sh\ncase "$1" in api) echo ana ;; auth) echo gho_fake ;; esac\n', { mode: 0o755 })
+  const start = (args: string[], env: Record<string, string> = {}) =>
+    Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', MAIN, '--no-open', ...args], {
+      cwd: root,
+      env: { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, 'cfg'), ...env },
+      timeout: 10_000,
+      stdin: 'ignore',
+    })
+
+  test('a second connector on the same port is told the port is taken', () => {
+    const first = Bun.serve({ hostname: '127.0.0.1', port: 0, reusePort: true, fetch: () => new Response('first') })
+    const run = start(['--port', String(first.port)], { GH_PATH: gh })
+    void first.stop(true)
+    expect(run.stderr.toString()).toContain('is taken')
+    expect(run.exitCode).toBe(1)
+  })
+
+  test('says so when the GitHub CLI isn’t installed, apart from when it is signed out', () => {
+    const missing = start([])
+    expect(missing.stderr.toString()).toContain('isn’t installed')
+    expect(missing.stderr.toString()).toContain('https://cli.github.com')
+    const out = join(root, 'gh-out')
+    writeFileSync(out, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const signedOut = start([], { GH_PATH: out })
+    expect(signedOut.stderr.toString()).toContain('gh auth login')
+    expect(signedOut.stderr.toString()).not.toContain('isn’t installed')
+  })
+
+  test('a relative XDG_CONFIG_HOME is ignored, as the standard says', () => {
+    const home = mkdtempSync(join(tmpdir(), 'sprawniej-xdg-'))
+    for (const d of ['cfg', '.config']) {
+      mkdirSync(join(home, d, 'sprawniej-connector'), { recursive: true, mode: 0o700 })
+      writeFileSync(join(home, d, 'sprawniej-connector', 'browsers.json'), '{"browsers":[]}', { mode: 0o600 })
+    }
+    Bun.spawnSync([process.execPath, MAIN, 'forget'], { cwd: home, env: { PATH: '/usr/bin:/bin', HOME: home, XDG_CONFIG_HOME: 'cfg' } })
+    expect(existsSync(join(home, '.config', 'sprawniej-connector', 'browsers.json'))).toBe(false)
+    expect(existsSync(join(home, 'cfg', 'sprawniej-connector', 'browsers.json'))).toBe(true)
+  })
+})
+
+describe('talking to GitHub', () => {
+  test('the key goes only over checked TLS, even when the environment says not to check', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sprawniej-tls-'))
+    const made = Bun.spawnSync(['/usr/bin/openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1', '-keyout', join(root, 'key.pem'), '-out', join(root, 'cert.pem')], { stderr: 'ignore' })
+    expect(made.exitCode).toBe(0)
+    const script = join(root, 'run.ts')
+    const dir = resolve(import.meta.dir, '../connector/gh-sprawniej')
+    writeFileSync(
+      script,
+      `import { connector } from ${JSON.stringify(join(dir, 'server.ts'))}
+import { Pairings } from ${JSON.stringify(join(dir, 'pairings.ts'))}
+import { CONNECTOR_HEADER, keyId, SEALED_PATH, sealRequest } from ${JSON.stringify(join(dir, 'protocol.ts'))}
+let heard = 0
+const fake = Bun.serve({ hostname: '127.0.0.1', port: 0, tls: { key: Bun.file(${JSON.stringify(join(root, 'key.pem'))}), cert: Bun.file(${JSON.stringify(join(root, 'cert.pem'))}) }, fetch: () => (heard++, Response.json({ login: 'ana' })) })
+let state = { browsers: [] }
+const pairings = new Pairings({ load: () => state, save: (s) => (state = s) })
+const APP = 'https://app.example'
+const handle = connector({ port: 1, origins: [APP], pairings, gh: { login: async () => 'ana', token: async () => 'gho_ana' }, upstream: 'https://127.0.0.1:' + fake.port })
+const secret = pairings.add('ana', APP)
+const hi = await handle(new Request('http://127.0.0.1:1/hello', { method: 'POST', headers: { Origin: APP, Host: '127.0.0.1:1', [CONNECTOR_HEADER]: (await keyId(secret)) + '.hello1' } }))
+console.log('hello=' + hi.status)
+const { boot } = await hi.json()
+const sealed = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
+const res = await handle(new Request('http://127.0.0.1:1' + SEALED_PATH, { method: 'POST', headers: { Origin: APP, Host: '127.0.0.1:1', [CONNECTOR_HEADER]: sealed.header }, body: sealed.body }))
+console.log('sealed=' + res.status + ' heard=' + heard)
+// the same fake, trusted: it is reached, so the test above shows something
+console.log('control=' + (await fetch('https://127.0.0.1:' + fake.port, { tls: { rejectUnauthorized: false } }).then((r) => r.status, () => 'no')))
+fake.stop(true)
+`,
+    )
+    const run = Bun.spawnSync([process.execPath, script], { env: { PATH: '/usr/bin:/bin', HOME: root, NODE_TLS_REJECT_UNAUTHORIZED: '0' }, timeout: 20_000 })
+    const out = run.stdout.toString()
+    expect(out).toContain('hello=200')
+    expect(out).toContain('sealed=200 heard=0')
+    expect(out).toContain('control=200')
   })
 })
 

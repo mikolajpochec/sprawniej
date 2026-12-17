@@ -2,10 +2,10 @@
  * The connector is a small program on this computer (connector/gh-sprawniej) that passes Sprawniej's requests on to
  * GitHub with the GitHub CLI's sign-in, so no GitHub key is kept in the browser. Where a GitHub key is expected, the
  * browser holds `connector:<port>:<secret>` instead. The secret never leaves the browser after pairing: the page first
- * checks the connector's signed hello, then signs each request, and answers that aren't signed by the connector are
- * not believed (connector/gh-sprawniej/protocol.ts).
+ * checks the connector's signed hello, then seals each request, and answers the connector didn't seal are not
+ * believed (connector/gh-sprawniej/protocol.ts).
  */
-import { answerMac, CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, PROOF_HEADER, sameMac, sessionKey, signRequest } from '../../connector/gh-sprawniej/protocol.ts'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, sameMac, SEALED_PATH, sealRequest, sessionKey } from '../../connector/gh-sprawniej/protocol.ts'
 
 export { CONNECTOR_HEADER, DEFAULT_PORT }
 
@@ -15,7 +15,7 @@ export interface ConnectorRef {
 }
 
 /** why the connector itself said no (GitHub wasn't asked, or refused gh's sign-in) */
-export type ConnectorRefusal = 'not-paired' | 'gh-signed-out' | 'refused' | 'unreachable'
+export type ConnectorRefusal = 'not-paired' | 'gh-signed-out' | 'refused' | 'not-workspace' | 'unreachable'
 
 /**
  * Nothing answers on this computer, or something that can't prove it is the connector. A TypeError, like any failed
@@ -58,75 +58,91 @@ export async function askConnector(port: number, path: string, init: RequestInit
   }
 }
 
-/**
- * Which start of the connector each pairing greeted, shared by the requests of one moment (a save sends several at
- * once). Only for a second: whatever answers on the port later hears a hello first, never what is being saved.
- */
-const FRESH = 1000
-const boots = new Map<string, { greeted: Promise<string | Response>; at: number }>()
+/** how long the connector has to say hello (tests shorten it) */
+export const connectorTiming = { hello: 10_000 }
+
+/** which start of the connector each pairing greeted, until something about it doesn't check out */
+const boots = new Map<string, Promise<string | Response>>()
 const bootKey = (c: ConnectorRef) => `${c.port}:${c.secret}`
 
 /**
  * The connector's hello: which start of it this is, signed with the secret. A Response = it doesn't know this browser
- * (unsigned "not connected", passed on as it is). Anything else that doesn't check out: ConnectorNotRunning.
+ * (unsigned "not connected", passed on as it is). Anything else that doesn't check out, or no answer in time:
+ * ConnectorNotRunning.
  */
-async function hello(c: ConnectorRef, signal?: AbortSignal | null): Promise<string | Response> {
+async function hello(c: ConnectorRef): Promise<string | Response> {
   const nonce = newNonce()
-  const res = await askConnector(c.port, '/hello', { method: 'POST', headers: { [CONNECTOR_HEADER]: `${await keyId(c.secret)}.${nonce}` }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000) })
-  if (res.status === 401 && res.headers.get(CONNECTOR_HEADER) === 'not-paired') return res
-  const boot = res.ok ? ((await res.json().catch(() => null)) as { boot?: unknown } | null)?.boot : undefined
-  if (typeof boot !== 'string' || !sameMac(res.headers.get(PROOF_HEADER) ?? '', await helloMac(c.secret, nonce, boot))) throw new ConnectorNotRunning()
-  return boot
+  try {
+    const res = await askConnector(c.port, '/hello', { method: 'POST', headers: { [CONNECTOR_HEADER]: `${await keyId(c.secret)}.${nonce}` }, signal: AbortSignal.timeout(connectorTiming.hello) })
+    if (res.status === 401 && res.headers.get(CONNECTOR_HEADER) === 'not-paired') return res
+    const boot = res.ok ? ((await res.json().catch(() => null)) as { boot?: unknown } | null)?.boot : undefined
+    if (typeof boot !== 'string' || !sameMac(res.headers.get(PROOF_HEADER) ?? '', await helloMac(c.secret, nonce, boot))) throw new ConnectorNotRunning()
+    return boot
+  } catch (e) {
+    // stopped with Ctrl+Z, or anything else that takes the call and never answers
+    throw (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError' ? new ConnectorNotRunning() : e
+  }
 }
 
-/** the address as the connector will read it, so both sign the same thing */
+/** `p`, or this caller's own `signal` giving up first; `p` goes on for everyone else waiting for it */
+function until<T>(p: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return p
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((ok, no) => {
+    const stop = () => no(signal.reason)
+    signal.addEventListener('abort', stop, { once: true })
+    p.then(ok, no).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
+/** the address as the connector will read it */
 const canonical = (path: string) => {
   const u = new URL(path, 'http://127.0.0.1')
   return u.pathname + u.search
 }
 
 /**
- * A signed request, and the connector's answer once its signature is checked. Nothing goes out before a signed hello,
- * so a program holding the port while the connector is off never hears a request. An unsigned "not connected" is let
- * through (it can only ask to connect again); any other unsigned answer reads as ConnectorNotRunning.
+ * A request through the connector, sealed, and its answer once it is opened. Nothing goes out before a signed hello,
+ * and after it everything is sealed, so a program holding the port learns nothing from what is sent. An unsigned "not
+ * connected" is let through (it can only ask to connect again); any other answer that can't be opened reads as
+ * ConnectorNotRunning.
  */
 export async function viaConnector(c: ConnectorRef, method: string, path: string, init: RequestInit & { body?: string }): Promise<Response> {
   const where = canonical(path)
   const id = bootKey(c)
+  const forget = (greeted: Promise<unknown>) => boots.get(id) === greeted && boots.delete(id)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const known = boots.get(id)
-    let greeted = known && Date.now() - known.at < FRESH ? known.greeted : undefined
-    if (!greeted) boots.set(id, { greeted: (greeted = hello(c, init.signal)), at: Date.now() })
-    let boot: string | Response
-    try {
-      boot = await greeted
-    } catch (e) {
-      boots.delete(id)
-      throw e
+    let greeted = boots.get(id)
+    if (!greeted) {
+      const g = hello(c)
+      boots.set(id, (greeted = g))
+      g.catch(() => forget(g))
     }
+    const boot = await until(greeted, init.signal)
     if (boot instanceof Response) {
-      boots.delete(id)
+      forget(greeted)
       return boot.clone()
     }
-    const headers = new Headers(init.headers)
-    // the browser adds these itself when they're missing, after signing: so they're never missing
-    if (!headers.has('accept')) headers.set('accept', 'application/vnd.github+json')
-    if (init.body !== undefined && !headers.has('content-type')) headers.set('content-type', 'application/json')
-    const { header, nonce } = await signRequest(c.secret, boot, { method, path: where, body: init.body, headers })
-    headers.set(CONNECTOR_HEADER, header)
+    const sealed = await sealRequest(c.secret, boot, { method, path: where, body: init.body, headers: init.headers })
     let res: Response
     try {
-      res = await askConnector(c.port, where, { ...init, method, headers })
+      res = await askConnector(c.port, SEALED_PATH, {
+        method: 'POST',
+        headers: { [CONNECTOR_HEADER]: sealed.header, 'Content-Type': 'application/octet-stream' },
+        body: sealed.body as Uint8Array<ArrayBuffer>,
+        cache: 'no-store',
+        signal: init.signal,
+      })
     } catch (e) {
-      boots.delete(id)
+      forget(greeted)
       throw e
     }
     const body = new Uint8Array(await res.arrayBuffer())
-    if (sameMac(res.headers.get(PROOF_HEADER) ?? '', await answerMac(await sessionKey(c.secret, boot), nonce, res.status, res.headers, body)))
-      return new Response(res.status === 204 || res.status === 304 ? null : body, { status: res.status, headers: res.headers })
-    boots.delete(id)
+    const opened = res.ok ? await openAnswer(await sessionKey(c.secret, boot), await keyId(c.secret), sealed.nonce, body) : null
+    if (opened) return new Response([204, 205, 304].includes(opened.status) ? null : (opened.body as Uint8Array<ArrayBuffer>), { status: opened.status, headers: opened.headers })
+    forget(greeted)
     const why = res.headers.get(CONNECTOR_HEADER)
-    // restarted since, or the request waited too long: a new hello, a new signature, once
+    // restarted since, or the request waited too long: a new hello, sealed again, once
     if (why === 'hello') continue
     if (res.status === 401 && why === 'not-paired') return new Response(body, { status: 401, headers: res.headers })
     throw new ConnectorNotRunning()
@@ -148,5 +164,7 @@ export async function pair(port: number, code: string): Promise<{ key: string; l
 /** the connector forgets this browser. It may not be running, and then there's nobody to tell */
 export async function unpair(key: string): Promise<void> {
   const c = readConnectorKey(key)
-  if (c) await viaConnector(c, 'POST', '/unpair', { signal: AbortSignal.timeout(2000) }).catch(() => {})
+  if (!c) return
+  await viaConnector(c, 'POST', '/unpair', { signal: AbortSignal.timeout(2000) }).catch(() => {})
+  boots.delete(bootKey(c))
 }

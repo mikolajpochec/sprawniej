@@ -377,8 +377,8 @@ function Account() {
       </div>
       {viaCli ? (
         <p className="text-sm text-muted-foreground">
-          You’re signed in through the GitHub CLI on this computer, with no key kept in this browser. Sprawniej saves while “gh sprawniej” runs. Signing out disconnects this browser and
-          removes the workspace copy from it.
+          You’re signed in through the GitHub CLI on this computer, with no key kept in this browser. Sprawniej saves while “gh sprawniej” runs. Signing out removes the workspace copy from this browser
+          and disconnects it (when the connector runs).
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>

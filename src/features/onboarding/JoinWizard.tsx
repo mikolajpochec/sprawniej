@@ -10,12 +10,14 @@ import { PersonAvatar } from '@/components/Avatar'
 import { useSession } from '@/session'
 import { useSignOut } from '@/components/SignOut'
 import { Button } from '@/ui/button'
+import { rememberAfterConnect } from './afterConnect'
+import { ConnectorHelp } from './ConnectorHelp'
 import { KeyStep } from './KeyStep'
 import { Problem, Step } from './Step'
 import { linkIsForSomeoneElse, readJoinLink } from './joinLink'
 import { nameFromRepo } from './repoNames'
 
-type Stage = 'welcome' | 'account' | 'signup' | 'key' | 'joining' | 'no-invite' | 'done'
+type Stage = 'welcome' | 'account' | 'signup' | 'key' | 'connector' | 'joining' | 'no-invite' | 'done'
 
 export function JoinWizard() {
   const [, navigate] = useLocation()
@@ -144,6 +146,28 @@ export function JoinWizard() {
               setStage('joining')
             }}
           />
+          <p className="mt-6 text-sm text-muted-foreground">
+            Use the GitHub CLI?{' '}
+            <button
+              type="button"
+              className="underline underline-offset-2 hover:text-foreground"
+              onClick={() => {
+                // once connected, Sprawniej comes back to this link
+                rememberAfterConnect(location.hash.slice(1))
+                setStage('connector')
+              }}
+            >
+              Sign in with it
+            </button>
+            , with no key to make.
+          </p>
+        </Step>
+      )
+    case 'connector':
+      return (
+        <Step step={3} of={4} title="Sign in with the GitHub CLI" footer={<Button variant="ghost" onClick={() => setStage('key')}>Back</Button>}>
+          <ConnectorHelp />
+          <p className="mt-4 text-sm text-muted-foreground">Once your browser is connected, Sprawniej brings you back here to join {name}.</p>
         </Step>
       )
     case 'joining':

@@ -8,6 +8,7 @@ import { ArrowRight, Loader2 } from 'lucide-react'
 import { checkKey, isOffline, plainError, toPerson } from '@/github/api'
 import { ConnectorNotRunning, isConnector, pair, readConnectLink, unpair } from '@/github/connector'
 import { useSession } from '@/session'
+import { takeAfterConnect } from './afterConnect'
 import { Button } from '@/ui/button'
 import { Problem, Step } from './Step'
 
@@ -35,7 +36,7 @@ export function ConnectScreen() {
         if (!got) return setProblem(`This link was used already, or it’s too old. ${AGAIN}`)
         if (user && user.login.toLowerCase() !== got.login.toLowerCase()) {
           void unpair(got.key)
-          return setProblem(`The GitHub CLI is signed in as @${got.login}, but here you’re @${user.login}. Sign out of Sprawniej first, or run “gh auth switch” and start the connector again.`)
+          return setProblem(`The GitHub CLI is signed in as @${got.login}, but here you’re @${user.login}. Sign out of Sprawniej first, or run “gh auth switch”. Then start the connector again for a new link.`)
         }
         k = got.key
         setKey(k)
@@ -45,12 +46,13 @@ export function ConnectScreen() {
       if (me.login.toLowerCase() !== (user?.login ?? me.login).toLowerCase()) {
         void unpair(k)
         setKey(undefined)
-        return setProblem(`The GitHub CLI is signed in as @${me.login}, but here you’re @${user!.login}. Sign out of Sprawniej first, or run “gh auth switch” and start the connector again.`)
+        return setProblem(`The GitHub CLI is signed in as @${me.login}, but here you’re @${user!.login}. Sign out of Sprawniej first, or run “gh auth switch”. Then start the connector again for a new link.`)
       }
       if (!hasRepoScope) return setProblem('The GitHub CLI isn’t allowed to open private workspaces. Run “gh auth refresh --scopes repo” in a terminal, then try again.')
       if (isConnector(token) && token !== k) void unpair(token) // this browser's earlier connection ends
       signIn(k, toPerson(me))
-      navigate('/', { replace: true })
+      // back to the join link this started from, if it did
+      navigate(takeAfterConnect() ?? '/', { replace: true })
     } catch (e) {
       setProblem(
         e instanceof ConnectorNotRunning

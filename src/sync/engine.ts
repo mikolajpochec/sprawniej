@@ -403,7 +403,7 @@ export class Workspace {
       return
     }
     if (isOffline(e)) {
-      useSync.setState({ state: 'offline', pending: this.pending.size, detail: e instanceof ConnectorNotRunning ? plainError(e) : undefined })
+      useSync.setState({ state: 'offline', pending: this.pending.size, detail: e instanceof ConnectorNotRunning ? 'The Sprawniej connector isn’t running on this computer. Run “gh sprawniej” in a terminal.' : undefined })
       // the 'online' event wakes us up; a request that failed while the browser thinks it's online (a hiccup) won't
       // get one, so changes still waiting are tried again on their own, even in a hidden tab
       if (navigator.onLine && this.pending.size) {

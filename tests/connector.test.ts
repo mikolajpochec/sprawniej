@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { allow, type Pass } from '../connector/gh-sprawniej/rules'
 import { CODE_LASTS, EXPIRES, Pairings, type State } from '../connector/gh-sprawniej/pairings'
 import { fileStore } from '../connector/gh-sprawniej/store'
 import { opener } from '../connector/gh-sprawniej/open'
-import { answerMac, CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, PROOF_HEADER, readSignature, requestMac, sameMac, sessionKey, signRequest, WINDOW } from '../connector/gh-sprawniej/protocol'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, openAnswer, openRequest, PROOF_HEADER, readTag, SEALED_PATH, sealAnswer, sealRequest, sessionKey, WINDOW } from '../connector/gh-sprawniej/protocol'
 import { connector, type Gh } from '../connector/gh-sprawniej/server'
-import { ConnectorNotRunning, connectorKey, isConnector, pair, readConnectLink, readConnectorKey, unpair, viaConnector } from '@/github/connector'
+import { ConnectorNotRunning, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, unpair, viaConnector } from '@/github/connector'
 import * as api from '@/github/api'
 
 const APP = 'https://mikolajpochec.github.io'
@@ -20,31 +20,59 @@ const json = (v: unknown) => JSON.stringify(v)
 const pass = (method: string, path: string, body?: unknown) => allow(method, path, body === undefined ? undefined : typeof body === 'string' ? body : json(body))
 const passed = pass
 
-describe('protocol: the secret is never sent, answers are signed', () => {
-  test('a request’s signature names the pairing without its secret, and covers what is asked', async () => {
-    const req = { method: 'PATCH', path: '/github/x', body: '{"a":1}', headers: { Accept: 'application/vnd.github+json' } }
-    const { header, nonce } = await signRequest('s3cret', 'boot1', req, 1000, 'n1')
-    expect(header).not.toContain('s3cret')
-    const sig = readSignature(header)!
-    expect(sig).toMatchObject({ id: await keyId('s3cret'), at: 1000, nonce: 'n1' })
+describe('protocol: the secret is never sent, requests and answers are sealed', () => {
+  const dec = new TextDecoder()
+  const req = { method: 'PATCH', path: '/github/x', body: '{"a":"SALARY"}', headers: { 'If-None-Match': 'W/"1"' } }
+
+  test('a sealed request names the pairing without its secret, and hides everything it asks', async () => {
+    const { header, nonce, body } = await sealRequest('s3cret', 'boot1', req, 1000, 'n1')
+    expect(header).toBe(`${await keyId('s3cret')}.n1`)
     expect(nonce).toBe('n1')
+    const raw = dec.decode(body)
+    for (const hidden of ['s3cret', 'PATCH', '/github/x', 'SALARY', 'If-None-Match', 'W/"1"']) expect([hidden, raw.includes(hidden)]).toEqual([hidden, false])
     const key = await sessionKey('s3cret', 'boot1')
-    expect(sameMac(sig.mac, await requestMac(key, 1000, 'n1', req))).toBe(true)
-    for (const other of [
-      requestMac(await sessionKey('other', 'boot1'), 1000, 'n1', req),
-      requestMac(await sessionKey('s3cret', 'boot2'), 1000, 'n1', req),
-      requestMac(key, 1001, 'n1', req),
-      requestMac(key, 1000, 'n2', req),
-      requestMac(key, 1000, 'n1', { ...req, method: 'POST' }),
-      requestMac(key, 1000, 'n1', { ...req, path: '/github/y' }),
-      requestMac(key, 1000, 'n1', { ...req, body: '{"a":2}' }),
-      // the headers passed on to GitHub are signed too
-      requestMac(key, 1000, 'n1', { ...req, headers: { Accept: 'application/vnd.github.raw+json' } }),
-      requestMac(key, 1000, 'n1', { ...req, headers: { ...req.headers, 'If-None-Match': 'x' } }),
-    ])
-      expect(sameMac(sig.mac, await other)).toBe(false)
-    // a header GitHub never gets doesn't matter
-    expect(sameMac(sig.mac, await requestMac(key, 1000, 'n1', { ...req, headers: { ...req.headers, 'X-Other': '1' } }))).toBe(true)
+    expect(await openRequest(key, await keyId('s3cret'), 'n1', body)).toEqual({ at: 1000, method: 'PATCH', path: '/github/x', body: '{"a":"SALARY"}', headers: { 'if-none-match': 'W/"1"' } })
+  })
+
+  test('a sealed request opens only with its own key, pairing and nonce, unchanged', async () => {
+    const { body } = await sealRequest('s3cret', 'boot1', req, 1000, 'n1')
+    const id = await keyId('s3cret')
+    const key = await sessionKey('s3cret', 'boot1')
+    const changed = body.slice()
+    changed[changed.length - 1] ^= 1
+    for (const [k, i, n, b] of [
+      [await sessionKey('other', 'boot1'), id, 'n1', body],
+      [await sessionKey('s3cret', 'boot2'), id, 'n1', body],
+      [key, await keyId('other'), 'n1', body],
+      [key, id, 'n2', body],
+      [key, id, 'n1', changed],
+      [key, id, 'n1', new Uint8Array()],
+    ] as [string, string, string, Uint8Array][])
+      expect(await openRequest(k, i, n, b)).toBeNull()
+  })
+
+  test('a request with no body stays one with no body', async () => {
+    const { body } = await sealRequest('s', 'b', { method: 'GET', path: '/github/user' }, 5, 'n')
+    expect(await openRequest(await sessionKey('s', 'b'), await keyId('s'), 'n', body)).toEqual({ at: 5, method: 'GET', path: '/github/user', headers: {} })
+  })
+
+  test('an answer is sealed for its request: status, the headers the page reads, and the body', async () => {
+    const key = await sessionKey('s', 'b')
+    const id = await keyId('s')
+    const payload = new TextEncoder().encode('{"sha":"SECRET-SHA"}')
+    const headers = new Headers({ 'content-type': 'application/json', etag: 'W/"1"', 'x-unrelated': '1', 'x-sprawniej-connector': 'refused' })
+    const sealed = await sealAnswer(key, id, 'n', 403, headers, payload)
+    expect(dec.decode(sealed)).not.toContain('SECRET-SHA')
+    const opened = (await openAnswer(key, id, 'n', sealed))!
+    expect(opened.status).toBe(403)
+    expect(opened.headers.get('etag')).toBe('W/"1"')
+    expect(opened.headers.get('x-sprawniej-connector')).toBe('refused')
+    expect(opened.headers.get('x-unrelated')).toBeNull()
+    expect(dec.decode(opened.body)).toBe('{"sha":"SECRET-SHA"}')
+    // a request's seal can't be passed off as an answer, nor an answer for another request
+    expect(await openAnswer(key, id, 'm', sealed)).toBeNull()
+    expect(await openAnswer(key, id, 'n', (await sealRequest('s', 'b', req, 1, 'n')).body)).toBeNull()
+    expect(await openRequest(key, id, 'n', sealed)).toBeNull()
   })
 
   test('each start of the connector has its own keys, and says which with a signed hello', async () => {
@@ -55,11 +83,12 @@ describe('protocol: the secret is never sent, answers are signed', () => {
     expect(await helloMac('s', 'n', 'boot')).not.toBe(await helloMac('t', 'n', 'boot'))
   })
 
-  test('each request gets its own nonce', async () => {
-    const a = await signRequest('s', 'b', { method: 'GET', path: '/x' })
-    const b = await signRequest('s', 'b', { method: 'GET', path: '/x' })
+  test('each request gets its own nonce, and the same request never looks the same twice', async () => {
+    const a = await sealRequest('s', 'b', { method: 'GET', path: '/x' })
+    const b = await sealRequest('s', 'b', { method: 'GET', path: '/x' })
     expect(a.nonce).not.toBe(b.nonce)
     expect(a.nonce.length).toBeGreaterThanOrEqual(16)
+    expect(a.body).not.toEqual(b.body)
   })
 
   test('a pairing’s id is a hash, the same each time', async () => {
@@ -68,31 +97,17 @@ describe('protocol: the secret is never sent, answers are signed', () => {
     expect(await keyId('s')).toMatch(/^[0-9a-f]{32}$/)
   })
 
-  test('an answer’s signature covers its nonce, status, the headers the page reads and the body', async () => {
-    const body = new TextEncoder().encode('{"sha":"1"}')
-    const h = (extra: Record<string, string> = {}) => new Headers({ 'content-type': 'application/json', etag: 'W/"1"', ...extra })
-    const mac = await answerMac('s', 'n', 200, h(), body)
-    expect(await answerMac('s', 'n', 200, h({ 'x-unrelated': '1' }), body)).toBe(mac)
-    for (const other of [
-      answerMac('t', 'n', 200, h(), body),
-      answerMac('s', 'm', 200, h(), body),
-      answerMac('s', 'n', 201, h(), body),
-      answerMac('s', 'n', 200, h({ etag: 'W/"2"' }), body),
-      answerMac('s', 'n', 200, h({ 'x-sprawniej-connector': 'refused' }), body),
-      answerMac('s', 'n', 200, h(), new TextEncoder().encode('{"sha":"2"}')),
-    ])
-      expect(await other).not.toBe(mac)
-  })
-
-  test('reads only well-formed signatures', () => {
-    for (const h of ['', 'abc', 'a.b.c', 'x.1.n.m.extra', 'a'.repeat(32) + '.notanumber.n.m']) expect(readSignature(h)).toBeNull()
+  test('reads only well-formed tags', () => {
+    for (const h of ['', 'abc', 'a.b.c', 'x.n', 'a'.repeat(32) + '.', 'a'.repeat(32) + '.n.m']) expect(readTag(h)).toBeNull()
+    expect(readTag('a'.repeat(32) + '.n-1_2')).toEqual({ id: 'a'.repeat(32), nonce: 'n-1_2' })
   })
 })
 
 describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
   test('reading and saving a workspace passes, after checking it is one', () => {
     expect(passed('GET', '/user')).toEqual({ path: '/user', checks: [] })
-    expect(passed('GET', '/user/repos?per_page=100&page=1&sort=updated&affiliation=owner,collaborator')?.path).toBe('/user/repos?per_page=100&page=1&sort=updated&affiliation=owner,collaborator')
+    const repos = '/user/repos?per_page=100&page=1&sort=updated&affiliation=owner,collaborator,organization_member'
+    expect(passed('GET', repos)?.path).toBe(repos)
     expect(passed('GET', `${base}/git/ref/heads/feat%2Fx`)?.path).toBe(`${base}/git/ref/heads/feat%2Fx`)
     const tree = passed('POST', `${base}/git/trees`, { base_tree: SHA, tree: [{ path: 'teams/ENG/team.json', mode: '100644', type: 'blob', content: '{}' }] })
     expect(tree?.checks).toEqual([{ kind: 'workspace', repo: 'acme/workspace-sprawniej-web' }])
@@ -146,6 +161,51 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
       expect([p, pass('GET', p)]).toEqual([p, null])
   })
 
+  test('asks GitHub only what Sprawniej asks, with the values it uses', () => {
+    const OTHER = 'b'.repeat(40)
+    for (const p of [
+      '/user/repos?per_page=100&page=2&sort=updated&affiliation=owner,collaborator,organization_member',
+      '/user/orgs?per_page=100',
+      `${base}/assignees?per_page=100&page=1`,
+      `${base}/invitations?per_page=100`,
+      '/user/repository_invitations?per_page=100',
+      `${base}/git/trees/${SHA}?recursive=1`,
+      `${base}/compare/${SHA}...${OTHER}?per_page=300`,
+      `${base}/git/commits/${SHA}`,
+      `${base}/git/blobs/${SHA}`,
+    ])
+      expect([p, pass('GET', p)?.path]).toEqual([p, p])
+    for (const p of [
+      '/user/repos?per_page=100&page=1&sort=created&affiliation=owner,collaborator,organization_member',
+      '/user/repos?per_page=100&affiliation=owner',
+      '/user/orgs?per_page=100&per_page=1',
+      '/user/orgs?per_page=1;x=1',
+      '/user?per_page=100',
+      `${base}/git/trees/${SHA}?recursive=1;ref=x`,
+      `${base}/git/trees/${SHA}?recursive=0`,
+      `${base}/assignees?per_page=100&recursive=1`,
+      `${base}/compare/main...victim:fork:main`,
+      `${base}/compare/${SHA}..${OTHER}`,
+      `${base}/compare/${SHA}...${OTHER}?per_page=1`,
+      `${base}/git/commits/main`,
+      `${base}/git/trees/HEAD`,
+      `${base}/git/blobs/${SHA}:x`,
+    ])
+      expect([p, pass('GET', p)]).toEqual([p, null])
+  })
+
+  test('who has access is only listed for a workspace; a branch can be read in an empty repository too', () => {
+    for (const p of [`${base}/assignees?per_page=100&page=1`, `${base}/invitations?per_page=100`]) expect([p, passed('GET', p)?.checks]).toEqual([p, [{ kind: 'workspace', repo: 'acme/workspace-sprawniej-web' }]])
+    expect(passed('GET', `${base}/git/ref/heads/main`)?.checks).toEqual([{ kind: 'readable', repo: 'acme/workspace-sprawniej-web' }])
+  })
+
+  test('a save has exactly one parent', () => {
+    const commit = (parents: string[]) => pass('POST', `${base}/git/commits`, { message: 'm', tree: SHA, parents, author: { name: 'A', email: 'a@x' }, committer: { name: 'A', email: 'a@x' } })
+    expect(commit([SHA])).not.toBeNull()
+    expect(commit([])).toBeNull()
+    expect(commit([SHA, SHA])).toBeNull()
+  })
+
   test('a change never carries anything in its address', () => {
     expect(pass('PATCH', `${base}/git/refs/heads/main?force=true`, { sha: SHA, force: false })).toBeNull()
     expect(pass('POST', '/graphql?query=mutation{x}', { query: 'query { viewer { login } }' })).toBeNull()
@@ -162,6 +222,11 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
     // a .github folder anywhere: a folder from deeper down can become the top of a later save (base_tree)
     for (const path of ['.github/workflows/x.yml', '.GitHub/workflows/x.yml', '.github', './.github/x', '/.github/x', 'a/../.github/x', 'a//b', '', 'x/.github/workflows/a.yml', 'x/y/.GITHUB/a'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
+    // names that some computers read as .git or .github, and git's own setting files
+    for (const path of ['GIT~1/config', 'git~2/x', 'GITHUB~1/workflows/x.yml', '.git./config', '.git /config', '.g\u200cit/config', '.gi\ufefft/x', 'a\u200b/b', '.gitmodules', 'x/.gitattributes', '.gitignore'])
+      expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
+    for (const path of ['issues/ENG-12.md', 'people/ana.json', 'git/notes.md', 'teams/ENG/team.json', 'my.git.notes'])
+      expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' }) !== null]).toEqual([path, true])
     expect(tree({ path: 'x', mode: '040000', type: 'tree', sha: SHA })).toBeNull()
     expect(tree({ path: 'x', mode: '100755', type: 'blob', content: 'x' })).toBeNull()
     expect(tree({ path: 'x', mode: '120000', type: 'blob', content: '/etc' })).toBeNull()
@@ -216,6 +281,13 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
     for (const name of ['secret/../../acme/workspace-sprawniej-web', '..', 'a b', ''])
       expect([name, pass('POST', '/graphql', { query: blobs, variables: { owner: 'victim', name } })]).toEqual([name, null])
     expect(pass('POST', '/graphql', { query: blobs })).toBeNull()
+    // the history of a file: the 100 versions Sprawniej asks for
+    const HISTORY = `query($owner: String!, $name: String!, $path: String!, $first: Int!) { repository(owner: $owner, name: $name) {
+    object(expression: "HEAD") { ... on Commit { history(first: $first, path: $path) { nodes {
+      oid committedDate message author { name user { login } } file(path: $path) { object { ... on Blob { text } } }
+    } } } } } }`
+    expect(pass('POST', '/graphql', { query: HISTORY, variables: { ...vars, path: 'issues/ENG-1.md', first: 100 } })).not.toBeNull()
+    expect(pass('POST', '/graphql', { query: HISTORY, variables: { ...vars, path: 'issues/ENG-1.md', first: 100000 } })).toBeNull()
     expect(pass('POST', '/graphql')).toBeNull()
   })
 })
@@ -366,6 +438,80 @@ describe('the pairings file', () => {
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     expect(statSync(join(dir, 'browsers.json')).mode & 0o777).toBe(0o600)
   })
+
+  test('a folder or file that is a link, someone else’s or open to others is never read or written', () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'sprawniej-elsewhere-'))
+    writeFileSync(join(elsewhere, 'browsers.json'), json({ browsers: [{ id: 'i', key: 'PLANTED', login: 'mallory', origin: APP, at: 'x', used: 'x' }] }))
+    mkdirSync(join(dir, '..'), { recursive: true })
+    symlinkSync(elsewhere, dir)
+    const linked = fileStore(dir)
+    expect(linked.problem()).toContain(dir)
+    expect(linked.load()).toEqual({ browsers: [] })
+    expect(() => linked.save({ browsers: [] })).toThrow()
+    expect(readFileSync(join(elsewhere, 'browsers.json'), 'utf8')).toContain('PLANTED')
+
+    const other = join(mkdtempSync(join(tmpdir(), 'sprawniej-store-')), 'cfg')
+    mkdirSync(other, { mode: 0o700 })
+    symlinkSync(join(elsewhere, 'browsers.json'), join(other, 'browsers.json'))
+    expect(fileStore(other).load()).toEqual({ browsers: [] })
+    expect(fileStore(other).problem()).toBeTruthy()
+  })
+
+  test('a folder made by someone else is refused', () => {
+    const s = fileStore(dir, { uid: () => 12345 })
+    mkdirSync(dir, { mode: 0o700 })
+    writeFileSync(join(dir, 'browsers.json'), json({ browsers: [{ id: 'i', key: 'k', login: 'ana', origin: APP, at: 'x', used: 'x' }] }), { mode: 0o600 })
+    expect(s.problem()).toBeTruthy()
+    expect(s.load()).toEqual({ browsers: [] })
+  })
+
+  test('two programs changing it at once lose nothing', async () => {
+    const script = join(dir, '..', 'add.ts')
+    writeFileSync(
+      script,
+      `import { Pairings } from ${json(join(import.meta.dir, '../connector/gh-sprawniej/pairings.ts'))}
+import { fileStore } from ${json(join(import.meta.dir, '../connector/gh-sprawniej/store.ts'))}
+const p = new Pairings(fileStore(${json(dir)}))
+for (let i = 0; i < 25; i++) p.add('ana' + process.argv[2], 'o')
+`,
+    )
+    await Promise.all(Array.from({ length: 6 }, (_, i) => Bun.spawn([process.execPath, script, String(i)]).exited))
+    expect(fileStore(dir).load().browsers).toHaveLength(150)
+  })
+
+  test('forgetting everything while another program saves leaves nothing behind', async () => {
+    const script = join(dir, '..', 'add.ts')
+    writeFileSync(
+      script,
+      `import { Pairings } from ${json(join(import.meta.dir, '../connector/gh-sprawniej/pairings.ts'))}
+import { fileStore } from ${json(join(import.meta.dir, '../connector/gh-sprawniej/store.ts'))}
+const p = new Pairings(fileStore(${json(dir)}))
+for (let i = 0; i < 40; i++) p.add('ana', 'o')
+`,
+    )
+    const adding = Bun.spawn([process.execPath, script]).exited
+    const s = fileStore(dir)
+    for (let i = 0; i < 40; i++) {
+      s.clear()
+      await Bun.sleep(1)
+    }
+    await adding
+    s.clear()
+    expect(readdirSync(dir).filter((f) => f.startsWith('browsers.json'))).toEqual([])
+  })
+
+  test('a lock left by a program that crashed is taken over, and what it half wrote is swept', () => {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    mkdirSync(join(dir, 'lock'))
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(join(dir, 'lock'), old, old)
+    writeFileSync(join(dir, 'browsers.json.0123abcd'), '{"browsers":[{"key":"SECRET"}]}')
+    const started = Date.now()
+    new Pairings(fileStore(dir)).add('ana', APP)
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(fileStore(dir).load().browsers).toHaveLength(1)
+    expect(readdirSync(dir).sort()).toEqual(['browsers.json'])
+  })
 })
 
 describe('opening the connect link', () => {
@@ -403,7 +549,7 @@ let seen: { method: string; path: string; auth: string | null; body: string; hea
 let answer: (req: Request) => Response
 let tokens: Record<string, string>
 let paired: string[]
-const world = { notWorkspace: new Set<string>(), empty: new Set<string>(), dirty: new Set<string>(), truncated: new Set<string>() }
+const world = { notWorkspace: new Set<string>(), empty: new Set<string>(), dirty: new Map<string, string>(), truncated: new Set<string>() }
 
 /** what GitHub says when the connector checks a request first */
 function checks(req: Request): Response | undefined {
@@ -415,7 +561,7 @@ function checks(req: Request): Response | undefined {
   if ((m = /^\/repos\/([^/]+\/[^/]+)\/commits$/.exec(p))) return world.empty.has(m[1]) ? no(409) : Response.json([{ sha: SHA }])
   // a commit's tree has the commit's own sha here, so a "dirty" commit has a dirty tree
   if ((m = /\/git\/commits\/([0-9a-f]{40})$/.exec(p))) return Response.json({ sha: m[1], tree: { sha: m[1] }, parents: [] })
-  if ((m = /\/git\/trees\/([0-9a-f]{40})$/.exec(p))) return Response.json({ tree: [{ path: world.dirty.has(m[1]) ? '.github' : 'sprawniej.json', type: 'tree' }], truncated: world.truncated.has(m[1]) })
+  if ((m = /\/git\/trees\/([0-9a-f]{40})$/.exec(p))) return Response.json({ tree: [{ path: world.dirty.get(m[1]) ?? 'sprawniej.json', type: 'tree' }], truncated: world.truncated.has(m[1]) })
   return undefined
 }
 
@@ -460,15 +606,18 @@ afterEach(() => {
 interface Call {
   method?: string
   body?: string
+  /** headers for GitHub, sealed with the request */
   headers?: Record<string, string>
-  /** sign it with this pairing secret */
+  /** the outside of the request: Origin, Host */
+  outer?: Record<string, string>
+  /** seal it with this pairing secret (none: sent as it is, as a stranger or an old page would) */
   secret?: string
   at?: number
   nonce?: string
-  /** sign it as if for this address */
-  signedPath?: string
-  /** sign it for this start of the connector (default: ask it with a hello) */
+  /** seal it for this start of the connector (default: ask it with a hello) */
   boot?: string
+  /** change one byte of it on the way */
+  tamper?: boolean
 }
 /** the connector's hello: which start it is, signed with the pairing's secret */
 async function hello(secret: string, nonce = 'hello-nonce') {
@@ -481,48 +630,58 @@ async function bootOf(secret: string) {
   expect(res.headers.get(PROOF_HEADER)).toBe(await helloMac(secret, nonce, boot))
   return boot
 }
+const sealedTo = (body: Uint8Array, header: string, outer: Record<string, string> = {}) =>
+  fetch(`http://127.0.0.1:${local.port}${SEALED_PATH}`, { method: 'POST', headers: { Origin: APP, 'Content-Type': 'application/octet-stream', [CONNECTOR_HEADER]: header, ...outer }, body })
+/** `res`: the connector's answer, opened when it was sealed (`sealed`); `outer`: what went over the wire */
 async function call(path: string, c: Call = {}) {
   const method = c.method ?? 'GET'
-  // as the page sends them (src/github/connector.ts): fetch would add its own Accept after signing
-  const headers: Record<string, string> = { Origin: APP, Accept: 'application/vnd.github+json', ...c.headers }
-  let nonce = ''
-  let key = ''
-  if (c.secret) {
-    const boot = c.boot ?? (await bootOf(c.secret).catch(() => 'unknown'))
-    const s = await signRequest(c.secret, boot, { method, path: c.signedPath ?? path, body: c.body, headers }, c.at, c.nonce)
-    headers[CONNECTOR_HEADER] = s.header
-    nonce = s.nonce
-    key = await sessionKey(c.secret, boot)
+  if (!c.secret) {
+    const res = await fetch(`http://127.0.0.1:${local.port}${path}`, { method, headers: { Origin: APP, ...c.outer, ...c.headers }, body: c.body })
+    return { res, sealed: false, outer: res }
   }
-  const res = await fetch(`http://127.0.0.1:${local.port}${path}`, { method, headers, body: c.body })
-  return { res, nonce, key }
+  const boot = c.boot ?? (await bootOf(c.secret).catch(() => 'unknown'))
+  const s = await sealRequest(c.secret, boot, { method, path, body: c.body, headers: c.headers }, c.at, c.nonce)
+  const body = s.body.slice()
+  if (c.tamper) body[body.length - 1] ^= 1
+  const outer = await sealedTo(body, s.header, c.outer)
+  const opened = outer.ok ? await openAnswer(await sessionKey(c.secret, boot), await keyId(c.secret), s.nonce, new Uint8Array(await outer.clone().arrayBuffer())) : null
+  const res = opened ? new Response([204, 205, 304].includes(opened.status) ? null : opened.body, { status: opened.status, headers: opened.headers }) : outer
+  return { res, sealed: !!opened, outer, sent: s, boot }
 }
 const ana = () => pairings.add('ana', APP)
-/** did the connector sign this answer? (`key`: the session key the request was signed with) */
-async function proven(res: Response, key: string, nonce: string) {
-  const body = new Uint8Array(await res.clone().arrayBuffer())
-  return sameMac(res.headers.get(PROOF_HEADER) ?? '', await answerMac(key, nonce, res.status, res.headers, body))
-}
 const refusedAs = (res: Response) => res.headers.get(CONNECTOR_HEADER)
 const writes = () => seen.filter((s) => s.method !== 'GET')
 
 describe('connector', () => {
-  test('passes a signed request on with gh’s key, signs the answer, and never shows the key', async () => {
+  test('passes a sealed request on with gh’s key, seals the answer, and never shows the key', async () => {
     const secret = ana()
-    const { res, nonce, key } = await call('/github/user', { secret })
+    const { res, sealed, outer } = await call('/github/user', { secret })
+    expect(sealed).toBe(true)
     expect(res.status).toBe(200)
     expect(seen[0]).toMatchObject({ method: 'GET', path: '/user', auth: 'Bearer gho_ana' })
     expect(seen[0].headers.get('x-sprawniej-connector')).toBeNull()
     expect(seen[0].headers.get('origin')).toBeNull()
-    expect(await proven(res, key, nonce)).toBe(true)
-    const all = (await res.text()) + json([...res.headers])
+    const all = (await res.text()) + json([...res.headers]) + (await outer.clone().text()) + json([...outer.headers])
     expect(all).not.toContain('gho_ana')
-    expect(res.headers.get('access-control-allow-origin')).toBe(APP)
     expect(res.headers.get('etag')).toBe('W/"1"')
-    const exposed = res.headers.get('access-control-expose-headers')?.toLowerCase()
-    expect(exposed).toContain('x-oauth-scopes')
-    expect(exposed).toContain('x-sprawniej-proof')
+    expect(res.headers.get('x-oauth-scopes')).toBe('repo, read:org')
     expect(res.headers.get('set-cookie')).toBeNull()
+    // the outside shows nothing of GitHub's answer
+    expect(outer.headers.get('access-control-allow-origin')).toBe(APP)
+    expect(outer.headers.get('etag')).toBeNull()
+    expect(outer.headers.get('set-cookie')).toBeNull()
+    expect(await outer.text()).not.toContain('ana')
+  })
+
+  test('GitHub gets the headers Sprawniej always sends, whatever the page asks for', async () => {
+    const secret = ana()
+    await call('/github/user', { secret, headers: { Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '1999-01-01', 'If-None-Match': 'W/"9"', Cookie: 'a=b' } })
+    expect(seen[0].headers.get('accept')).toBe('application/vnd.github+json')
+    expect(seen[0].headers.get('x-github-api-version')).toBe('2022-11-28')
+    expect(seen[0].headers.get('if-none-match')).toBe('W/"9"')
+    expect(seen[0].headers.get('cookie')).toBeNull()
+    await call(`/github${base}/git/refs/heads/main`, { secret, method: 'PATCH', body: json({ sha: SHA, force: false }), headers: { 'Content-Type': 'text/plain' } })
+    expect(writes()[0].headers.get('content-type')).toBe('application/json')
   })
 
   test('GitHub’s short-lived clone key never reaches the page, however deep and whatever the answer says it is', async () => {
@@ -532,27 +691,42 @@ describe('connector', () => {
     expect(body).not.toContain('CLONE')
     expect(JSON.parse(body)).toEqual({ full_name: 'acme/w', permissions: { push: true }, parent: {} })
     answer = () => Response.json([{ repository: { temp_clone_token: 'CLONE3' } }])
-    expect(await (await call('/github/user/repository_invitations', { secret })).res.text()).not.toContain('CLONE')
+    expect(await (await call('/github/user/repository_invitations?per_page=100', { secret })).res.text()).not.toContain('CLONE')
     answer = () => new Response('{"temp_clone_token":"CLONE4"}', { headers: { 'Content-Type': 'text/plain' } })
     expect(await (await call(`/github${base}`, { secret })).res.text()).not.toContain('CLONE')
+    // written with an escape, as JSON allows
+    answer = () => new Response('{"\\u0074emp_clone_token":"CLONE6","x":1}', { headers: { 'Content-Type': 'application/json' } })
+    const escaped = await (await call(`/github${base}`, { secret })).res.text()
+    expect(escaped).not.toContain('CLONE')
+    expect(JSON.parse(escaped)).toEqual({ x: 1 })
     answer = () => new Response('not json "temp_clone_token" CLONE5', { headers: { 'Content-Type': 'text/plain' } })
     const odd = (await call(`/github${base}`, { secret })).res
     expect(odd.ok).toBe(false)
     expect(await odd.text()).not.toContain('CLONE')
   })
 
-  test('an answer with no type still checks out on the page', async () => {
+  test('the name of the clone key in someone’s text is only text', async () => {
+    const secret = ana()
+    const said = { full_name: 'acme/w', description: 'We never share temp_clone_token here', nested: [{ message: 'temp_clone_token' }] }
+    answer = () => Response.json(said)
+    const { res } = await call(`/github${base}`, { secret })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(said)
+  })
+
+  test('an answer with no type still reaches the page as it was', async () => {
     const secret = ana()
     answer = () => new Response(new Uint8Array([1, 2, 3]))
-    const { res, nonce, key } = await call(`/github${base}`, { secret })
+    const { res, sealed } = await call(`/github${base}`, { secret })
+    expect(sealed).toBe(true)
     expect(res.status).toBe(200)
-    expect(await proven(res, key, nonce)).toBe(true)
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3])
   })
 
   test('other pages, and no page at all, get nothing', async () => {
     const secret = ana()
     for (const Origin of ['https://evil.example', 'null', '']) {
-      const { res } = await call('/github/user', { secret, headers: { Origin } })
+      const { res } = await call('/github/user', { secret, outer: { Origin } })
       expect(res.status).toBe(403)
       expect(res.headers.get('access-control-allow-origin')).toBeNull()
     }
@@ -560,23 +734,23 @@ describe('connector', () => {
   })
 
   test('a web address pointed at this computer gets nothing (DNS rebinding)', async () => {
-    const { res } = await call('/github/user', { secret: ana(), headers: { Host: `evil.example:${local.port}` } })
+    const { res } = await call('/github/user', { secret: ana(), outer: { Host: `evil.example:${local.port}` } })
     expect(res.status).toBe(403)
     expect(seen).toHaveLength(0)
   })
 
-  test('an unsigned request or an unknown browser is told to connect again', async () => {
+  test('a request that isn’t sealed, or from an unknown browser, is told to connect again', async () => {
     const secret = ana()
-    const unsigned = (await call('/github/user', { headers: { [CONNECTOR_HEADER]: secret } })).res
-    expect(unsigned.status).toBe(401)
-    expect(refusedAs(unsigned)).toBe('not-paired')
+    const plain = (await call('/github/user', { headers: { [CONNECTOR_HEADER]: `${await keyId(secret)}.n` } })).res
+    expect(plain.status).toBe(401)
+    expect(refusedAs(plain)).toBe('not-paired')
     const unknown = (await call('/github/user', { secret: 'guess', boot: 'x' })).res
     expect(unknown.status).toBe(401)
     expect(refusedAs(unknown)).toBe('not-paired')
     expect(seen).toHaveLength(0)
   })
 
-  test('a signature works once, for one request, for a minute, for this start of the connector', async () => {
+  test('a sealed request works once, for a minute, for this start of the connector, unchanged', async () => {
     const secret = ana()
     const boot = await bootOf(secret)
     expect((await call('/github/user', { secret, boot, nonce: 'once' })).res.status).toBe(200)
@@ -584,25 +758,15 @@ describe('connector', () => {
       await call('/github/user', { secret, boot, nonce: 'once' }),
       await call('/github/user', { secret, boot, at: Date.now() - WINDOW - 5000 }),
       await call('/github/user', { secret, boot, at: Date.now() + WINDOW + 5000 }),
-      await call('/github/user/orgs', { secret, boot, signedPath: '/github/user' }),
+      await call('/github/user', { secret, boot, tamper: true }),
       await call('/github/user', { secret, boot: 'an-older-start' }),
     ]
-    // signed with one Accept, sent with another: GitHub would answer something else than was signed
-    const signedAccept = await signRequest(secret, boot, { method: 'GET', path: '/github/user', headers: { Accept: 'application/vnd.github+json' } })
-    const swapped = await fetch(`http://127.0.0.1:${local.port}/github/user`, { headers: { Origin: APP, Accept: 'application/vnd.github.raw+json', [CONNECTOR_HEADER]: signedAccept.header } })
-    const body = json({ sha: SHA, force: false })
-    const sent = { Origin: APP, Accept: 'application/json', 'Content-Type': 'application/json' }
-    const forged = await signRequest(secret, boot, { method: 'PATCH', path: `/github${base}/git/refs/heads/main`, body, headers: sent })
-    const res = await fetch(`http://127.0.0.1:${local.port}/github${base}/git/refs/heads/main`, {
-      method: 'PATCH',
-      headers: { ...sent, [CONNECTOR_HEADER]: forged.header },
-      body: json({ sha: 'b'.repeat(40), force: false }),
-    })
-    for (const r of [...again.map((c) => c.res), swapped, res]) {
-      expect(r.status).toBe(409)
-      // "say hello again": the page starts over with a new signature; a stranger can't read anything into it
-      expect(refusedAs(r)).toBe('hello')
-      expect(r.headers.get(PROOF_HEADER)).toBeNull()
+    for (const { res, sealed } of again) {
+      expect(sealed).toBe(false)
+      expect(res.status).toBe(409)
+      // "say hello again": the page starts over with a new seal; a stranger can't read anything into it
+      expect(refusedAs(res)).toBe('hello')
+      expect(res.headers.get(PROOF_HEADER)).toBeNull()
     }
     expect(seen).toHaveLength(1)
   })
@@ -610,20 +774,18 @@ describe('connector', () => {
   test('copies of one request sent at once: only one gets through', async () => {
     const secret = ana()
     const boot = await bootOf(secret)
-    const sent = { Origin: APP, Accept: 'application/json' }
-    const { header } = await signRequest(secret, boot, { method: 'GET', path: '/github/user', headers: sent })
-    const all = await Promise.all(Array.from({ length: 20 }, () => fetch(`http://127.0.0.1:${local.port}/github/user`, { headers: { ...sent, [CONNECTOR_HEADER]: header } })))
+    const { header, body } = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
+    const all = await Promise.all(Array.from({ length: 20 }, () => sealedTo(body, header)))
     expect(all.filter((r) => r.status === 200)).toHaveLength(1)
     expect(seen).toHaveLength(1)
   })
 
-  test('after a restart, signatures made for the last start are refused', async () => {
+  test('after a restart, requests sealed for the last start are refused', async () => {
     const secret = ana()
     const boot = await bootOf(secret)
-    const sent = { Origin: APP, Accept: 'application/json' }
-    const { header } = await signRequest(secret, boot, { method: 'GET', path: '/github/user', headers: sent })
+    const { header, body } = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
     restart()
-    const res = await fetch(`http://127.0.0.1:${local.port}/github/user`, { headers: { ...sent, [CONNECTOR_HEADER]: header } })
+    const res = await sealedTo(body, header)
     expect(refusedAs(res)).toBe('hello')
     expect(seen).toHaveLength(0)
     expect(await bootOf(secret)).not.toBe(boot)
@@ -645,12 +807,29 @@ describe('connector', () => {
     expect(seen).toHaveLength(0)
   })
 
-  test('refusals are signed too, so the page can tell them from a stranger', async () => {
+  test('connecting reads only a small body, and nothing at all when it is too big', async () => {
+    let pulled = 0
+    const huge = new ReadableStream({
+      pull(c) {
+        pulled++
+        c.enqueue(new Uint8Array(64 * 1024))
+        if (pulled > 2000) c.close()
+      },
+    })
+    const big = await fetch(`http://127.0.0.1:${local.port}/pair`, { method: 'POST', headers: { Origin: APP }, body: json({ code: 'x'.repeat(10_000) }) })
+    expect(big.status).toBe(413)
+    // no size given: not read either (the connection is left, so this goes last)
+    const res = await fetch(`http://127.0.0.1:${local.port}/pair`, { method: 'POST', headers: { Origin: APP, 'Content-Type': 'application/json' }, body: huge, duplex: 'half', keepalive: false } as RequestInit)
+    expect(res.status).toBe(413)
+    expect(pulled).toBeLessThan(1000)
+  })
+
+  test('refusals are sealed too, so the page can tell them from a stranger', async () => {
     const secret = ana()
-    const { res, nonce, key } = await call(`/github${base}`, { method: 'DELETE', secret })
+    const { res, sealed } = await call(`/github${base}`, { method: 'DELETE', secret })
+    expect(sealed).toBe(true)
     expect(res.status).toBe(403)
     expect(res.headers.get(CONNECTOR_HEADER)).toBe('refused')
-    expect(await proven(res, key, nonce)).toBe(true)
     expect(seen).toHaveLength(0)
   })
 
@@ -658,7 +837,10 @@ describe('connector', () => {
     const secret = ana()
     world.notWorkspace.add('acme/prod')
     const body = json({ permission: 'push' })
-    expect((await call('/github/repos/acme/prod/collaborators/mallory', { method: 'PUT', body, secret })).res.status).toBe(403)
+    const { res } = await call('/github/repos/acme/prod/collaborators/mallory', { method: 'PUT', body, secret })
+    expect(res.status).toBe(403)
+    // said apart from a request the connector never passes on, so the page can say why
+    expect(refusedAs(res)).toBe('not-workspace')
     expect(writes()).toHaveLength(0)
     expect((await call(`/github${base}/collaborators/ben`, { method: 'PUT', body, secret })).res.status).toBe(200)
     expect(writes()).toHaveLength(1)
@@ -675,9 +857,11 @@ describe('connector', () => {
 
   test('a branch never moves to a version with a .github folder', async () => {
     const secret = ana()
-    world.dirty.add('c'.repeat(40))
+    world.dirty.set('c'.repeat(40), '.github')
+    world.dirty.set('e'.repeat(40), 'GITHUB~1')
     const move = (sha: string) => call(`/github${base}/git/refs/heads/main`, { method: 'PATCH', body: json({ sha, force: false }), secret })
     expect((await move('c'.repeat(40))).res.status).toBe(403)
+    expect((await move('e'.repeat(40))).res.status).toBe(403)
     expect(writes()).toHaveLength(0)
     expect((await move(SHA)).res.status).toBe(200)
     expect(writes()).toHaveLength(1)
@@ -709,18 +893,18 @@ describe('connector', () => {
   test('gh signed out', async () => {
     const secret = ana()
     tokens = {}
-    const { res, nonce, key } = await call('/github/user', { secret })
+    const { res, sealed } = await call('/github/user', { secret })
     expect(res.status).toBe(401)
     expect(res.headers.get(CONNECTOR_HEADER)).toBe('gh-signed-out')
-    expect(await proven(res, key, nonce)).toBe(true)
+    expect(sealed).toBe(true)
   })
 
-  test('“nothing new” stays free, and is signed', async () => {
+  test('“nothing new” stays free, and is sealed', async () => {
     const secret = ana()
     answer = (req) => new Response(null, { status: req.headers.get('if-none-match') === 'W/"1"' ? 304 : 500 })
-    const { res, nonce, key } = await call(`/github${base}/git/ref/heads/main`, { secret, headers: { 'If-None-Match': 'W/"1"' } })
+    const { res, sealed } = await call(`/github${base}/git/ref/heads/main`, { secret, headers: { 'If-None-Match': 'W/"1"' } })
     expect(res.status).toBe(304)
-    expect(await proven(res, key, nonce)).toBe(true)
+    expect(sealed).toBe(true)
   })
 
   test('a workspace that moved is followed on GitHub, and the key goes nowhere else', async () => {
@@ -739,10 +923,10 @@ describe('connector', () => {
   test('GitHub out of reach', async () => {
     const secret = ana()
     void github.stop(true)
-    const { res, nonce, key } = await call('/github/user', { secret })
+    const { res, sealed } = await call('/github/user', { secret })
     expect(res.status).toBe(502)
     expect(res.headers.get(CONNECTOR_HEADER)).toBe('unreachable')
-    expect(await proven(res, key, nonce)).toBe(true)
+    expect(sealed).toBe(true)
   })
 
   test('connecting a browser with a code, and forgetting it', async () => {
@@ -789,7 +973,7 @@ describe('connector', () => {
     const { res } = await call('/github/user', { method: 'OPTIONS' })
     expect(res.status).toBe(204)
     expect(res.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('x-sprawniej-connector')
-    expect(res.headers.get('access-control-allow-methods')).toContain('PATCH')
+    expect(res.headers.get('access-control-allow-methods')).toBe('POST')
   })
 })
 
@@ -841,7 +1025,7 @@ describe('in the browser', () => {
       checkKey: api.checkKey(key), getUser: api.getUser(key, 'ben'), getUserOdd: api.getUser(key, 'žaba'), getRepo: api.getRepo(key, r), listMyRepos: api.listMyRepos(key),
       listMyOrgs: api.listMyOrgs(key), createRepo: api.createRepo(key, 'ana', 'ana', 'w'), createOrgRepo: api.createRepo(key, 'acme', 'ana', 'w'), listPeople: api.listPeople(key, r),
       invite: api.invite(key, r, 'ben'), listSentInvitations: api.listSentInvitations(key, r), listMyInvitations: api.listMyInvitations(key), acceptInvitation: api.acceptInvitation(key, r),
-      getHead: api.getHead(key, r, 'feat/x', 'W/"1"'), getCommit: api.getCommit(key, r, SHA), getFiles: api.getFiles(key, r, TREE), compare: api.compare(key, r, 'a', 'b'),
+      getHead: api.getHead(key, r, 'feat/x', 'W/"1"'), getCommit: api.getCommit(key, r, SHA), getFiles: api.getFiles(key, r, TREE), compare: api.compare(key, r, SHA, TREE),
       getBlobs: api.getBlobs(key, r, [SHA]), fileHistory: api.fileHistory(key, r, 'teams/ENG/team.json'),
       createTree: api.createTree(key, r, TREE, [{ path: 'a.json', content: '{}' }, { path: 'assets/a.png', content: 'base64:AA==' }, { path: 'b.json', content: null }, { path: 'big.json', content: 'x'.repeat(300_000) }]),
       createCommit: api.createCommit(key, r, 'm', TREE, [SHA], author), moveBranch: api.moveBranch(key, r, 'feat/x', SHA), createFirstFile: api.createFirstFile(key, w, 'sprawniej.json', '{}', 'm', author),
@@ -860,7 +1044,7 @@ describe('in the browser', () => {
     expect(seen.filter((s) => s.path === '/user')).toHaveLength(2)
   })
 
-  test('“say hello again” (a request that waited over a minute) makes the page sign again, once, not read as “not connected”', async () => {
+  test('“say hello again” (a request that waited over a minute) makes the page seal it again, once, not read as “not connected”', async () => {
     const secret = ana()
     let told = 0
     let always = false
@@ -873,7 +1057,7 @@ describe('in the browser', () => {
         if (u.pathname !== '/hello' && (always || told++ === 0)) return new Response(null, { status: 409, headers: { [CONNECTOR_HEADER]: 'hello', 'Access-Control-Allow-Origin': APP } })
         const headers = new Headers(req.headers)
         headers.set('host', `127.0.0.1:${local.port}`)
-        return fetch(`http://127.0.0.1:${local.port}${u.pathname}${u.search}`, { method: req.method, headers, body: req.method === 'GET' ? undefined : await req.text() })
+        return fetch(`http://127.0.0.1:${local.port}${u.pathname}${u.search}`, { method: req.method, headers, body: req.method === 'GET' ? undefined : await req.arrayBuffer() })
       },
     })
     const res = await viaConnector({ port: middle.port!, secret }, 'GET', '/github/user', {})
@@ -919,22 +1103,52 @@ describe('in the browser', () => {
     void stranger.stop(true)
   })
 
-  test('something that takes the port after the connector stopped hears only a hello, even right after real work', async () => {
+  test('something that takes the port after the connector stopped reads nothing, even right after real work', async () => {
     const secret = ana()
     const key = connectorKey({ port: local.port!, secret })
     await api.checkKey(key)
     const heard: string[] = []
-    // the connector stops, and something else answers on its port a moment later
-    await Bun.sleep(1100)
+    // the connector stops, and something else answers on its port at once
     handler = async (req) => {
-      heard.push(`${req.method} ${new URL(req.url).pathname} ${await req.text()}`)
+      heard.push(`${req.method} ${new URL(req.url).pathname} ${json([...req.headers])} ${await req.text()}`)
       return Response.json({ sha: SHA, object: { sha: SHA } }, { headers: { 'Access-Control-Allow-Origin': '*' } })
     }
     const pending = { path: 'issues/ENG-12.md', content: 'SALARY-NOTES' }
     expect(await api.createTree(key, r, TREE, [pending]).then(() => 'saved', () => 'waits')).toBe('waits')
-    expect(heard.length).toBe(1)
-    expect(heard[0]).toStartWith('POST /hello ')
-    expect(heard.join()).not.toContain('SALARY')
+    expect(heard.length).toBeGreaterThan(0)
+    for (const hidden of ['SALARY', 'ENG-12', '/github', 'git/trees', 'acme', secret]) expect([hidden, heard.join().includes(hidden)]).toEqual([hidden, false])
+  })
+
+  test('a connector that takes too long to say hello reads as not running', async () => {
+    const was = connectorTiming.hello
+    connectorTiming.hello = 200
+    const silent = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Promise<Response>(() => {}) })
+    const e = await api.checkKey(connectorKey({ port: silent.port!, secret: 'x' })).catch((x: unknown) => x)
+    connectorTiming.hello = was
+    expect(e).toBeInstanceOf(ConnectorNotRunning)
+    void silent.stop(true)
+  })
+
+  test('one request giving up doesn’t end the hello others wait for', async () => {
+    const secret = ana()
+    // a hello that takes a moment
+    const slow = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (req) => {
+        const u = new URL(req.url)
+        if (u.pathname === '/hello') await Bun.sleep(150)
+        const headers = new Headers(req.headers)
+        headers.set('host', `127.0.0.1:${local.port}`)
+        return fetch(`http://127.0.0.1:${local.port}${u.pathname}`, { method: req.method, headers, body: await req.arrayBuffer() })
+      },
+    })
+    const c = { port: slow.port!, secret }
+    const hurried = viaConnector(c, 'GET', '/github/user', { signal: AbortSignal.timeout(30) }).then(() => 'answered', (e: Error) => e.name)
+    const patient = viaConnector(c, 'GET', '/github/user', {}).then((res) => res.status)
+    expect(await hurried).toBe('TimeoutError')
+    expect(await patient).toBe(200)
+    void slow.stop(true)
   })
 
   test('a stranger that says “not connected” can only ask to connect again', async () => {
@@ -945,7 +1159,7 @@ describe('in the browser', () => {
     void stranger.stop(true)
   })
 
-  test('unpair tells the connector, signed', async () => {
+  test('unpair tells the connector, sealed', async () => {
     const secret = ana()
     await unpair(connectorKey({ port: local.port!, secret }))
     expect(pairings.count).toBe(0)
@@ -973,6 +1187,21 @@ describe('in the browser', () => {
     const e = await api.checkKey(connectorKey({ port: local.port!, secret: 'x' })).catch((x: unknown) => x)
     expect(api.isBadKey(e)).toBe(true)
     expect((e as api.GitHubError).connector).toBe('not-paired')
+  })
+
+  test('what the person reads about the connector', () => {
+    const said = (connector: ConnectorRefusal, status = 403) => {
+      const e = new api.GitHubError(status, 'x')
+      e.connector = connector
+      return api.plainError(e)
+    }
+    // a place that isn't a workspace is not "update the connector", and teammates never read "repo"
+    expect(said('not-workspace')).toContain('only its own workspaces')
+    expect(said('not-workspace')).not.toMatch(/repo|update/i)
+    // if the connector didn't open Sprawniej, there is still a way: Enter for a new link
+    expect(said('not-paired', 401)).toContain('Run “gh sprawniej” in a terminal')
+    expect(said('not-paired', 401)).toContain('press Enter there for a new link')
+    expect(said('refused')).toContain('gh extension upgrade sprawniej')
   })
 
   test('an ordinary key still goes straight to GitHub', async () => {
