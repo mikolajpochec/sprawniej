@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { answered, colorOn, colors, note, question, rows, visible } from '../connector/gh-sprawniej/style'
+import { answered, colorOn, colors, detail, note, question, rows, visible } from '../connector/gh-sprawniej/style'
 
 const ESC = '\x1b['
 
@@ -72,4 +72,22 @@ describe('notes', () => {
   })
   test('the text stays as it is', () => expect(visible(note(c, 'ok', 'It runs now.'))).toEndWith('It runs now.'))
   test('an error is red in colour', () => expect(note(colors(true), 'error', 'x')).toContain(colors(true).red('✖')))
+})
+
+describe('what came of an answer', () => {
+  const c = colors(false)
+  test('hangs under the answer, indented, so it doesn’t read as a step of its own', () => {
+    const d = visible(detail(c, 'ok', 'It runs now.'))
+    expect(d.startsWith('  ')).toBe(true)
+    expect(d).toContain('└')
+    expect(d.endsWith('It runs now.')).toBe(true)
+  })
+  test('without the marks a step gets', () => {
+    for (const kind of ['ok', 'warn'] as const) expect(visible(detail(c, kind, 'x'))).not.toMatch(/[✔✖]/)
+  })
+  test('done is quiet, a problem stands out', () => {
+    const on = colors(true)
+    expect(detail(on, 'ok', 'x')).toBe(on.dim(visible(detail(c, 'ok', 'x'))))
+    expect(detail(on, 'warn', 'x')).toContain(on.yellow('x'))
+  })
 })
