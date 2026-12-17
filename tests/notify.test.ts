@@ -152,6 +152,24 @@ describe('inbox', () => {
     expect(unread()).toEqual([])
   })
 
+  test('a teammate’s read marks changing or going away leave yours alone', () => {
+    const state = (login: string, readUntil: string | null, read: string[]) => applyFiles(new Map([[paths.readState(login), jsonToFile({ readUntil, read })]]), 'ana')
+    put('ana', item('n1', '2026-10-01T00:00:00.000Z'))
+    state('ana', '2026-10-01T00:00:00.000Z', ['n0'])
+    state('bob', null, [])
+    state('bob', null, ['b1'])
+    expect(useData.getState().readState).toEqual({ readUntil: '2026-10-01T00:00:00.000Z', read: ['n0'] })
+    applyFiles(new Map([[paths.readState('bob'), null]]), 'ana')
+    expect(useData.getState().readState).toEqual({ readUntil: '2026-10-01T00:00:00.000Z', read: ['n0'] })
+  })
+
+  test('a teammate’s note going away leaves your notes alone', () => {
+    put('ana', item('n1', '2026-10-01T00:00:00.000Z'))
+    put('bob', item('n1', '2026-10-01T00:00:00.000Z'))
+    applyFiles(new Map([[paths.inbox('bob', 'n1'), null]]), 'ana')
+    expect(useData.getState().inbox.map((n) => n.id)).toEqual(['n1'])
+  })
+
   test('tidying removes old notes and nothing else', () => {
     const now = Date.parse('2026-10-06T00:00:00.000Z')
     const ago = (ms: number) => new Date(now - ms).toISOString()

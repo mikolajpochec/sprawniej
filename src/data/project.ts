@@ -60,7 +60,7 @@ export function highestArchived(team: string): number {
 
 type Draft = Pick<DataState, 'workspace' | 'people' | 'labels' | 'statuses' | 'builtinStatuses' | 'teams' | 'issues' | 'archive' | 'projects' | 'views' | 'comments' | 'inbox' | 'readState'>
 
-function remove(d: Draft, p: Parsed) {
+function remove(d: Draft, p: Parsed, me: string | null) {
   switch (p.kind) {
     case 'workspace':
       d.workspace = null
@@ -99,11 +99,12 @@ function remove(d: Draft, p: Parsed) {
     case 'view':
       delete d.views[p.value.id]
       break
+    // only your own inbox and read marks are in the store, so a teammate's going away leaves yours alone
     case 'inbox':
-      d.inbox = d.inbox.filter((n) => n.id !== p.value.id)
+      if (p.login === me) d.inbox = d.inbox.filter((n) => n.id !== p.value.id)
       break
     case 'readState':
-      d.readState = { readUntil: null, read: [] }
+      if (p.login === me) d.readState = { readUntil: null, read: [] }
       break
   }
 }
@@ -218,7 +219,7 @@ export function applyFiles(changes: Map<string, string | null>, me: string | nul
   for (const path of parsed.keys()) {
     const old = index.get(path)
     if (!old) continue
-    remove(draft, old)
+    remove(draft, old, me)
     index.delete(path)
   }
   for (const [path, p] of parsed) {
