@@ -4,7 +4,7 @@
  * are written for people, because some of them reach the screen.
  */
 
-import { CONNECTOR_HEADER, ConnectorNotRunning, readConnectorKey, viaConnector, type ConnectorRefusal } from './connector'
+import { CONNECTOR_HEADER, ConnectorNotRunning, ConnectorTooOld, PageTooOld, readConnectorKey, viaConnector, type ConnectorRefusal } from './connector'
 
 const API = 'https://api.github.com'
 const VERSION = '2022-11-28'
@@ -49,6 +49,9 @@ const REQUEST_TIMEOUT = 60_000
 /** any GitHub problem, in words a teammate understands */
 export function plainError(e: unknown): string {
   if ((e as Error)?.name === 'TimeoutError') return 'GitHub is taking too long to answer. Try again in a moment.'
+  if (e instanceof ConnectorTooOld)
+    return 'The Sprawniej connector on this computer is too old for this version of Sprawniej. Update it with “gh extension upgrade sprawniej”, then run “gh sprawniej stop” and “gh sprawniej” to start the new one. Your changes wait until then.'
+  if (e instanceof PageTooOld) return 'This page of Sprawniej is older than the connector on this computer. Reload the page to get the newest one.'
   if (e instanceof ConnectorNotRunning)
     return 'The Sprawniej connector isn’t running on this computer. Run “gh sprawniej” in a terminal, then try again. If your browser asks whether Sprawniej may reach apps on this device, allow it.'
   if (e instanceof GitHubError && e.connector === 'gh-signed-out') return 'The GitHub CLI is signed out. Run “gh auth login” in a terminal, then try again.'

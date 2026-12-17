@@ -5,7 +5,7 @@
  * checks the connector's signed hello, then seals each request, and answers the connector didn't seal are not
  * believed (connector/gh-sprawniej/protocol.ts).
  */
-import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, readShortCode, sameMac, SEALED_PATH, sealRequest, sessionKey } from '@connector/protocol.ts'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, OLDEST_CONNECTOR, PROTOCOL, PROTOCOL_HEADER, readProtocol, keyId, newNonce, openAnswer, PROOF_HEADER, readShortCode, sameMac, SEALED_PATH, sealRequest, sessionKey } from '@connector/protocol.ts'
 
 export { CONNECTOR_HEADER, DEFAULT_PORT }
 
@@ -22,9 +22,25 @@ export type ConnectorRefusal = 'not-paired' | 'gh-signed-out' | 'refused' | 'not
  * fetch, so changes wait and are sent again later.
  */
 export class ConnectorNotRunning extends TypeError {
-  constructor() {
-    super('The Sprawniej connector isn’t running on this computer.')
+  constructor(message = 'The Sprawniej connector isn’t running on this computer.') {
+    super(message)
     this.name = 'ConnectorNotRunning'
+  }
+}
+
+/** The connector said, signed, that it speaks an older protocol than this page works with. Changes wait until it is updated. */
+export class ConnectorTooOld extends ConnectorNotRunning {
+  constructor() {
+    super('The Sprawniej connector on this computer is too old for this version of Sprawniej.')
+    this.name = 'ConnectorTooOld'
+  }
+}
+
+/** The connector says this page is older than it works with (unsigned: it can only ask for a reload). */
+export class PageTooOld extends ConnectorNotRunning {
+  constructor() {
+    super('This page of Sprawniej is older than the connector on this computer.')
+    this.name = 'PageTooOld'
   }
 }
 
@@ -66,7 +82,7 @@ export async function askConnector(port: number, path: string, init: RequestInit
 
 /** no answer, or none in time, from the connector: it isn't running (giving up yourself stays giving up) */
 const notRunning = (e: unknown) =>
-  e instanceof TypeError || (e as { code?: string })?.code === 'ConnectionRefused' || (e as Error)?.name === 'TimeoutError' ? new ConnectorNotRunning() : e
+  e instanceof ConnectorNotRunning ? e : e instanceof TypeError || (e as { code?: string })?.code === 'ConnectionRefused' || (e as Error)?.name === 'TimeoutError' ? new ConnectorNotRunning() : e
 
 /** an answer's body, up to `max` bytes; more than that, and it isn't the connector talking */
 async function readUpTo(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -128,10 +144,20 @@ const bootKey = (c: ConnectorRef) => `${c.port}:${c.secret}`
 async function hello(c: ConnectorRef): Promise<string | Response> {
   const nonce = newNonce()
   try {
-    const res = await askConnector(c.port, '/hello', { method: 'POST', headers: { [CONNECTOR_HEADER]: `${await keyId(c.secret)}.${nonce}` }, signal: AbortSignal.timeout(connectorTiming.hello) })
+    const res = await askConnector(c.port, '/hello', {
+      method: 'POST',
+      headers: { [CONNECTOR_HEADER]: `${await keyId(c.secret)}.${nonce}`, [PROTOCOL_HEADER]: String(PROTOCOL) },
+      signal: AbortSignal.timeout(connectorTiming.hello),
+    })
     if (res.status === 401 && res.headers.get(CONNECTOR_HEADER) === 'not-paired') return new Response(await readUpTo(res, SMALL), { status: 401, headers: res.headers })
-    const boot = res.ok ? ((await readJson(res)) as { boot?: unknown } | null)?.boot : undefined
-    if (typeof boot !== 'string' || !sameMac(res.headers.get(PROOF_HEADER) ?? '', await helloMac(c.secret, nonce, boot))) throw new ConnectorNotRunning()
+    // unsigned, so all it can do is ask for a reload, which brings the newest page
+    if (res.status === 426 && res.headers.get(CONNECTOR_HEADER) === 'page-too-old') throw new PageTooOld()
+    const said = res.ok ? ((await readJson(res)) as { boot?: unknown; protocol?: unknown } | null) : null
+    const boot = said?.boot
+    // a connector that names no version is older than any that does
+    const protocol = readProtocol(said?.protocol)
+    if (typeof boot !== 'string' || !sameMac(res.headers.get(PROOF_HEADER) ?? '', await helloMac(c.secret, nonce, boot, protocol))) throw new ConnectorNotRunning()
+    if (protocol < OLDEST_CONNECTOR) throw new ConnectorTooOld()
     return boot
   } catch (e) {
     // stopped with Ctrl+Z, or anything else that takes the call and never answers

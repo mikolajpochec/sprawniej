@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, PROOF_HEADER } from '@connector/protocol'
-import { ConnectorNotRunning, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, readTypedCode, unpair, viaConnector } from '@/github/connector'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, OLDEST_CONNECTOR, PROOF_HEADER, PROTOCOL, PROTOCOL_HEADER } from '@connector/protocol'
+import { ConnectorNotRunning, ConnectorTooOld, PageTooOld, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, readTypedCode, unpair, viaConnector } from '@/github/connector'
 import * as api from '@/github/api'
 import { unsavedHere } from '@/components/signOutText'
 import { fakeWorldEachTest, APP, SHA, fake, github, local, pairings, seen, world, restart, ana } from '@connector/tests/harness.ts'
@@ -152,7 +152,7 @@ describe('in the browser', () => {
       fetch: async (req) => {
         if (new URL(req.url).pathname !== '/hello') return new Promise<Response>(() => {})
         const nonce = (req.headers.get(CONNECTOR_HEADER) ?? '').split('.')[1]
-        return Response.json({ boot: 'b1' }, { headers: { [PROOF_HEADER]: await helloMac(secret, nonce, 'b1') } })
+        return Response.json({ boot: 'b1', protocol: PROTOCOL }, { headers: { [PROOF_HEADER]: await helloMac(secret, nonce, 'b1', PROTOCOL) } })
       },
     })
     const c = { port: stuck.port!, secret }
@@ -211,6 +211,71 @@ describe('in the browser', () => {
     expect(await api.createTree(key, r, TREE, [pending]).then(() => 'saved', () => 'waits')).toBe('waits')
     expect(heard.length).toBeGreaterThan(0)
     for (const hidden of ['SALARY', 'ENG-12', '/github', 'git/trees', 'acme', secret]) expect([hidden, heard.join().includes(hidden)]).toEqual([hidden, false])
+  })
+
+  /** a connector that answers every hello as `answer` says, signed with `secret` (or not) */
+  function connectorSaying(secret: string, answer: { protocol?: unknown; signAs?: number; status?: number; refusal?: string }) {
+    const heard: (string | null)[] = []
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (req) => {
+        if (new URL(req.url).pathname === '/hello') heard.push(req.headers.get(PROTOCOL_HEADER))
+        if (answer.refusal) return Response.json({ message: 'no' }, { status: answer.status, headers: { [CONNECTOR_HEADER]: answer.refusal } })
+        const nonce = (req.headers.get(CONNECTOR_HEADER) ?? '').split('.')[1]
+        const said = answer.protocol === undefined ? { boot: 'b' } : { boot: 'b', protocol: answer.protocol }
+        return Response.json(said, { headers: { [PROOF_HEADER]: await helloMac(secret, nonce, 'b', answer.signAs ?? 0) } })
+      },
+    })
+    return { key: connectorKey({ port: server.port!, secret }), heard, stop: () => void server.stop(true) }
+  }
+
+  test('the page says which protocol it speaks on every hello', async () => {
+    const c = connectorSaying('s', { protocol: PROTOCOL, signAs: PROTOCOL })
+    await api.checkKey(c.key).catch(() => {})
+    c.stop()
+    expect(c.heard.length).toBeGreaterThan(0)
+    expect(c.heard.every((h) => h === String(PROTOCOL))).toBe(true)
+  })
+
+  test('a connector older than this page works with says so, signed, and changes wait for its update', async () => {
+    const old = OLDEST_CONNECTOR - 1
+    for (const said of [{ protocol: old, signAs: old }, { signAs: 0 }]) {
+      const c = connectorSaying('s', said)
+      const e = await api.checkKey(c.key).catch((x: unknown) => x)
+      c.stop()
+      expect(e).toBeInstanceOf(ConnectorTooOld)
+      // it waits like a stopped connector: nothing is lost, it goes out once the connector is updated
+      expect(e).toBeInstanceOf(ConnectorNotRunning)
+      expect(api.isOffline(e)).toBe(true)
+      expect(api.plainError(e)).toContain('gh extension upgrade sprawniej')
+      expect(api.plainError(e)).toContain('gh sprawniej stop')
+    }
+  })
+
+  test('a version nobody signed is not believed', async () => {
+    const c = connectorSaying('s', { protocol: OLDEST_CONNECTOR - 1, signAs: PROTOCOL })
+    const e = await api.checkKey(c.key).catch((x: unknown) => x)
+    c.stop()
+    expect(e).toBeInstanceOf(ConnectorNotRunning)
+    expect(e).not.toBeInstanceOf(ConnectorTooOld)
+  })
+
+  test('a newer connector is fine', async () => {
+    const c = connectorSaying('s', { protocol: PROTOCOL + 3, signAs: PROTOCOL + 3 })
+    const e = await api.checkKey(c.key).catch((x: unknown) => x)
+    c.stop()
+    // it got past the hello: what came next wasn't sealed, so it reads as not running, never as too old
+    expect(e).not.toBeInstanceOf(ConnectorTooOld)
+  })
+
+  test('a connector that says this page is too old asks for a reload', async () => {
+    const c = connectorSaying('s', { status: 426, refusal: 'page-too-old' })
+    const e = await api.checkKey(c.key).catch((x: unknown) => x)
+    c.stop()
+    expect(e).toBeInstanceOf(PageTooOld)
+    expect(api.isOffline(e)).toBe(true)
+    expect(api.plainError(e)).toContain('Reload')
   })
 
   test('a connector that takes too long to say hello reads as not running', async () => {

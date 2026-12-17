@@ -135,9 +135,15 @@ Removing the extension alone leaves the LaunchAgent or service, which then fails
 From then on the secret stays in the browser (`protocol.ts`, shared by both sides; the one exception is an older
 version of the app in another tab, see below):
 
-1. **Hello.** Before anything else the page sends `POST /hello` with the pairing's id and a fresh nonce. The
-   connector answers with `boot`, a random value made when it started, and an HMAC of nonce and boot under the
-   secret. The page sends nothing more until that checks out. It keeps the boot until something about the connector
+1. **Hello.** Before anything else the page sends `POST /hello` with the pairing's id, a fresh nonce and the version
+   of the protocol it speaks (`X-Sprawniej-Protocol`, `PROTOCOL` in `protocol.ts`). The connector answers with
+   `boot`, a random value made when it started, its own version, and an HMAC of nonce, boot and version under the
+   secret. The page sends nothing more until that checks out. A connector whose signed version is below
+   `OLDEST_CONNECTOR` (or names none) makes the page say to update it (`gh extension upgrade sprawniej`, then
+   `gh sprawniej stop` and `gh sprawniej`); changes wait meanwhile, as with a stopped connector. A page below
+   `OLDEST_PAGE` gets an unsigned "page too old" (426), which only makes it ask for a reload. Each side keeps working
+   with a newer other side; raise `PROTOCOL` for any change the other side has to know about, and the oldest values
+   only when the other side can't work at all without it. It keeps the boot until something about the connector
    doesn't check out, and then greets again. Each request waits for the hello with its own time limit, so one request
    giving up doesn't end it for the others; a hello that takes more than 10 seconds reads as a stopped connector.
 2. **Requests.** Each one is sealed with AES-GCM under a key for this start of the connector, made from
@@ -156,8 +162,9 @@ version of the app in another tab, see below):
    the status, the headers the page reads and the body. The page believes no answer it can't open, and reads at most
    16 KiB of a hello or refusal and 160 MiB of an answer, so something else on the port can't fill its memory.
 
-Apart from `/pair`, the signed hello and the browser's CORS preflight, two answers of its own aren't sealed. "Not
-connected" (401, an unknown pairing) can only lead to connecting again. "Say hello again" (409) makes the page drop
+Apart from `/pair`, the signed hello and the browser's CORS preflight, three answers of its own aren't sealed. "Not
+connected" (401, an unknown pairing) can only lead to connecting again. "Page too old" (426) can only ask for a
+reload. "Say hello again" (409) makes the page drop
 the boot it knew, greet again and seal the request once more; a second one in a row reads as a stopped connector.
 Restarting the connector therefore needs nothing from the person. A request from another page or with another
 `Host` gets a plain 403, a body over 64 MiB Bun's own 413, and a failure inside the connector (such as the pairings
@@ -326,20 +333,18 @@ What it doesn't solve:
    `-linux-arm64`, `-windows-amd64.exe`). Release it before merging the app, and point the submodule here at the
    released commit. Say what `--pin` means for updates. A pinned install doesn't upgrade, so the "update the
    connector" message has to mention it.
-2. People update the connector later than the app (or not at all). Add a protocol version to the hello so either
-   side can say the other is too old.
-3. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
+2. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
    needs a rule in the connector first, so release the connector before the app that uses it. Add a test that runs every call in `src/github/api.ts` through
    `rules.ts` across repositories of each kind, so a new call without a rule fails in CI.
-4. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
+3. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
    answers, the log), and decide whether Windows gets it (a Scheduled Task or the Run key). The tests only check the
    files and commands.
-5. Try saving on a throwaway workspace with a real account, and the checks against real GitHub: a workspace's
+4. Try saving on a throwaway workspace with a real account, and the checks against real GitHub: a workspace's
    `contents/sprawniej.json`, an empty repository's `commits` answering 409, a big tree's `truncated`. So far only a
    made-up GitHub was used.
-6. Drive it in real browsers: Chrome's Local Network Access prompt, Edge, Firefox, and two tabs at once. Try opening
+5. Drive it in real browsers: Chrome's Local Network Access prompt, Edge, Firefox, and two tabs at once. Try opening
    the link on Linux (including a browser installed as a snap) and Windows (PowerShell's input, the path). Only macOS
    was checked. Check that gh sets `GH_PATH` for extensions on each.
-7. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
+6. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
    release on its own.
-8. Pick the version and add the changelog entry. The user guide already has a section.
+7. Pick the version and add the changelog entry. The user guide already has a section.
