@@ -1,0 +1,3 @@
+# the connector (connector/gh-sprawniej) runs its own tests in its own repository
+[test]
+root = "tests"

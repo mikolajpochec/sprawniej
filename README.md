@@ -24,6 +24,7 @@ Open the join link you were sent and follow the steps. The [user guide](docs/use
 ## For developers
 
 ```sh
+git clone --recurse-submodules https://github.com/mikolajpochec/sprawniej.git   # the connector is a submodule
 bun install
 bun dev            # http://localhost:5173
 bun test           # logic tests

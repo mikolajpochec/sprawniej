@@ -4,7 +4,7 @@
  */
 const PUBLIC_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.trim()
 
-/** what installs the connector (connector/gh-sprawniej): its builds are released in a `gh-…` repository, as gh installs only from one */
+/** what installs the connector (connector/gh-sprawniej, a submodule of its own repository; gh installs only from a `gh-…` one) */
 export const CONNECTOR_INSTALL = 'gh extension install mikolajpochec/gh-sprawniej'
 export const CONNECTOR_START = 'gh sprawniej'
 /** the step-by-step guide to the connector, for teammates (docs/connector-setup.md) */

@@ -74,14 +74,14 @@ in to when `gh sprawniej` started. A connector that can't get the port (the one 
 runs) ends with an error and leaves the other's link alone. launchd and systemd keep starting it again every
 few seconds until it gets the port, which writes a line to its log each time.
 
-From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at
+From a checkout, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at
 login then runs `main.ts` from this checkout, whatever branch is checked out. For a local build of the app, start
 it with `gh sprawniej --no-open --app http://localhost:5173/` (tests and manual checks always pass `--no-open`, so
 nothing opens in the person's own browser). The first run asks its questions with `--app` or `--port`
 too. Starting at login then uses that address and port, so the question names them. The Vite
 development server accepts a link to any port (`--port`); a build, also in `vite preview`, only to 47615.
 
-From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). For a local
+From a checkout, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). For a local
 build of the app, start it with `gh sprawniej --app http://localhost:5173/`. A development build accepts a link to
 any port (`--port`); the published app only to 47615.
 
@@ -315,16 +315,17 @@ What it doesn't solve:
 
 ## Before a release
 
-1. The code stays in this repository; the app imports `protocol.ts` as `@connector/protocol.ts`, so there is one
-   copy. gh installs an extension only from a repository named `gh-…` (`gh extension install` refuses other names),
-   so make an empty public `mikolajpochec/gh-sprawniej` (what `CONNECTOR_INSTALL` in `src/config.ts` points at) to
-   hold the releases only. gh takes a binary extension from the latest release, so nothing else is needed there.
-   A workflow here builds with `build.sh` on a tag (pinned Bun), attests the builds
-   (`actions/attest-build-provenance`, so `gh attestation verify --repo mikolajpochec/sprawniej` checks an install)
-   and uploads them to a release there, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`,
-   `-linux-amd64`, `-linux-arm64`, `-windows-amd64.exe`). Uploading to the other repository needs a secret allowed to
-   write its releases. Release it before merging the app. Say what `--pin` means for updates. A pinned install
-   doesn't upgrade, so the "update the connector" message has to mention it.
+1. The connector is its own repository, `mikolajpochec/gh-sprawniej` (gh installs an extension only from a
+   repository named `gh-…`, and `CONNECTOR_INSTALL` in `src/config.ts` points at it), included here as a git submodule
+   at `connector/gh-sprawniej`. The app imports `protocol.ts` from it as `@connector/protocol.ts`, and its tests of the
+   page talking to the connector (`tests/connector.test.ts`) use the connector's own fake GitHub
+   (`@connector/tests/harness.ts`), so nothing is copied. Make the repository public and push it, with protected
+   `v*` tags. Its Release workflow runs on a tag: tests, builds with `build.sh` and a pinned Bun, attests the builds
+   (`gh attestation verify <file> --repo mikolajpochec/gh-sprawniej` checks an install) and publishes them as a
+   release, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
+   `-linux-arm64`, `-windows-amd64.exe`). Release it before merging the app, and point the submodule here at the
+   released commit. Say what `--pin` means for updates. A pinned install doesn't upgrade, so the "update the
+   connector" message has to mention it.
 2. People update the connector later than the app (or not at all). Add a protocol version to the hello so either
    side can say the other is too old.
 3. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),

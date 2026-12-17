@@ -54,7 +54,11 @@ Read before changing things:
 `bunx --bun shadcn@latest add <name>`; fix the `cn` import to `@/lib/utils` after adding) · `src/github` every call to
 GitHub (straight with a key, or through the connector in `src/github/connector.ts`) · `src/sync` the local copy, saving,
 pulling and merging · `src/session.ts` who is signed in · `connector/gh-sprawniej` the GitHub CLI connector, a `gh`
-extension (`protocol.ts` is shared with the app; tests in `tests/connector-*.test.ts`).
+extension in its own repository (`mikolajpochec/gh-sprawniej`), included as a git submodule. Clone with
+`--recurse-submodules` (or run `git submodule update --init`). The app imports `@connector/protocol.ts`; the
+connector's own tests and checks run in its repository, and `tests/connector.test.ts` here tests the page talking to
+it, with its fake GitHub (`@connector/tests/harness.ts`). A change to the connector is a commit there first, then a
+commit here that moves the submodule to it.
 
 ## Releasing
 `main` deploys to GitHub Pages and **real people use it**.
@@ -69,15 +73,16 @@ extension (`protocol.ts` is shared with the app; tests in `tests/connector-*.tes
 - Source-only work (docs, tests, invisible refactors) doesn't bump anything.
 - **The connector goes first.** It passes on only the calls the app makes (`connector/gh-sprawniej/rules.ts`). A new
   call to GitHub, a call with other parameters or body, or a new top folder in a workspace (`OURS`) needs a rule in the
-  connector and a connector release before the app that uses it is merged, or people's saves get refused. The
-  connector's builds are published as releases of `mikolajpochec/gh-sprawniej`, as gh installs only from a `gh-…`
-  repository; its code stays here (docs/gh-connector.md, "Before a release").
+  connector and a connector release (a `v*` tag in `mikolajpochec/gh-sprawniej`) before the app that uses it is
+  merged, or people's saves get refused. Point the submodule at the released commit (docs/gh-connector.md, "Before a
+  release").
 
 ## Commits
 Title line only, plain words. No AI attribution trailers.
 
 ## Testing
 - `bun test` for logic (`tests/`): selectors, merging, ordering, import mapping. Keep logic in plain functions so it can be tested.
+  It runs only `tests/` (`bunfig.toml`); the connector's own tests run with `bun test` inside `connector/gh-sprawniej`.
 - Browser checks: **never drive the user's own Chrome.** Use a private headless browser: `bun add playwright-core`
   in a scratch folder, `chromium.launchPersistentContext('<scratch>/profile', { channel: 'chrome', headless: true,
   serviceWorkers: 'block' })` against `bunx vite preview --port 5299` of a fresh `bun run build`. Blocking the
