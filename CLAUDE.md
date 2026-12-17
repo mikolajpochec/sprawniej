@@ -89,7 +89,7 @@ Title line only, plain words. No AI attribution trailers.
   serviceWorkers: 'block' })` against `bunx vite preview --port 5299` of a fresh `bun run build`. Blocking the
   service worker stops the PWA cache from serving an older build.
 - Browser checks sign in **through the connector**, as people do: this checkout's connector on a port of its own,
-  with throwaway settings and `--no-open`, never the user's own (port 47615, `~/.config/sprawniej-connector`).
+  with throwaway settings, never the user's own (port 47615, `~/.config/sprawniej-connector`).
   Follow [docs/connector-for-agents.md](docs/connector-for-agents.md) step by step.
 - A GitHub key is still the fallback (phones, Safari). When a change touches signing in, check it with a key too.
 - Two people at once: two origins (ports 5298 and 5297) have separate storage. Two tabs on the same origin share

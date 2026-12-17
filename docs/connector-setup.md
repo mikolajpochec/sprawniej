@@ -28,10 +28,8 @@ GitHub key instead.
    gh sprawniej
    ```
 
-   The first time, it asks two questions. Press Enter to pick the answer in capitals.
-   - **Start the connector when you log in?** Say yes (on a Mac or Linux), so Sprawniej can always save. On Windows,
-     or if you say no, run `gh sprawniej` again after you restart your computer.
-   - **Open the browser by itself for new links?** Say yes, unless you'd rather copy the link yourself.
+   The first time, on a Mac or Linux, it asks **Start the connector when you log in?** Press Enter to say yes, so
+   Sprawniej can always save. On Windows, or if you say no, run `gh sprawniej` again after you restart your computer.
 
 4. Connect your browser. The connector shows a link and a short code, like this:
 
@@ -40,7 +38,8 @@ GitHub key instead.
    or type  K7F2-QXM9  where Sprawniej asks for a code
    ```
 
-   Open the link and press **Connect**, or type the code on Sprawniej's sign-in screen. Either one works once, for ten
+   Open the link in the browser where you use Sprawniej and press **Connect**, or type the code on Sprawniej's
+   sign-in screen. Either one works once, for ten
    minutes. If your browser asks whether Sprawniej can reach apps on this device, choose **Allow**.
 
 That's it. The connector keeps running in the background, so you can close the terminal.

@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.13.1: The connector shows its link, without opening a browser
+*2026-12-18*
+
+- The GitHub CLI connector no longer opens a browser by itself, which could be a different one from where you use Sprawniej. Open its link where you use Sprawniej, or type its code. Get this with “gh extension upgrade sprawniej”
+
 ## 1.13.0: Sign in with the GitHub CLI
 *2026-12-18*
 
