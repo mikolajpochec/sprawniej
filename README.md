@@ -14,7 +14,8 @@ Plan and track your team's work: issues, projects and views, kept in a GitHub re
 - **Import from Linear**
 - **Saves by itself.** No Save button. Works offline and catches up when you're back.
 - **No server.** A static page on GitHub Pages; your workspace is a GitHub repo of small, readable files.
-  Sign in with your GitHub account.
+  Sign in with your GitHub account, through the GitHub CLI and a small connector on your computer
+  ([how to set it up](docs/connector-setup.md)).
 
 ## For teammates
 
@@ -23,6 +24,7 @@ Open the join link you were sent and follow the steps. The [user guide](docs/use
 ## For developers
 
 ```sh
+git clone --recurse-submodules https://github.com/mikolajpochec/sprawniej.git   # the connector is a submodule
 bun install
 bun dev            # http://localhost:5173
 bun test           # logic tests

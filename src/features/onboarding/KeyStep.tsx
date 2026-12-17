@@ -9,6 +9,8 @@ import { checkKey, isBadKey, isOffline, MAKE_KEY_URL, plainError, toPerson } fro
 import type { Person } from '@/model/schema'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
+import { Warning } from '@/components/Warning'
+import { CONNECTOR_GUIDE } from '@/config'
 import { Problem } from './Step'
 
 function Picture({ n, caption, children }: { n: number; caption: ReactNode; children: ReactNode }) {
@@ -52,6 +54,19 @@ export function KeyPictures() {
   )
 }
 
+/** a key is the older way to sign in, kept for where the GitHub CLI can't be used */
+export function KeyWarning({ className }: { className?: string }) {
+  return (
+    <Warning title="A GitHub key is the less safe way to sign in" className={className}>
+      Anyone who gets the key from this browser can open and change every repository your GitHub account can. Sprawniej will stop accepting keys in a future version, so sign in
+      through the GitHub CLI connector when you can.{' '}
+      <a href={CONNECTOR_GUIDE} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-amber-200 underline underline-offset-2">
+        How to set it up <ExternalLink className="size-3" />
+      </a>
+    </Warning>
+  )
+}
+
 function explain(e: unknown): string {
   if (isBadKey(e)) return 'GitHub doesn’t recognise this key. Copy it again from GitHub; it starts with “ghp_”.'
   if (isOffline(e)) return 'You seem to be offline. Connect to the internet and try again.'
@@ -68,6 +83,11 @@ export function KeyStep({ onDone, intro }: { onDone: (token: string, me: Person)
     const k = value.trim()
     setProblem(undefined)
     if (!k) return
+    // only the connector's own link makes these: typed in, it would send requests to whatever runs on that port
+    if (/^connector:/i.test(k)) {
+      setProblem('This isn’t a GitHub key. To sign in with the GitHub CLI, run “gh sprawniej” in a terminal instead.')
+      return
+    }
     if (k.startsWith('github_pat_')) {
       setProblem('This is a “fine-grained” key. Sprawniej needs a classic one: press “Open GitHub” above, it opens the right page.')
       return
@@ -89,6 +109,7 @@ export function KeyStep({ onDone, intro }: { onDone: (token: string, me: Person)
 
   return (
     <div className="flex flex-col gap-5">
+      <KeyWarning />
       {intro ?? (
         <p>
           A GitHub key lets Sprawniej save your work to GitHub for you. You make it once, on GitHub, and paste it here. It stays in this browser.

@@ -1,6 +1,7 @@
 # How Sprawniej works
 
-Sprawniej is a web page and nothing else. There is no server of ours. The data lives in a **GitHub repo** that
+Sprawniej is a web page and nothing else. There is no server of ours (the GitHub CLI connector runs on each
+person's own computer, see "Signing in"). The data lives in a **GitHub repo** that
 the team picks: each issue, comment, view and project is a small file there. The page keeps a copy of that repo in
 the browser, changes files when you work, and sends the changes to GitHub on its own.
 
@@ -27,13 +28,23 @@ GitHub repo (for example acme/sprawniej-data) = the workspace
 
 ## Signing in
 
-- You paste a **classic GitHub token** with the `repo` scope. In the app we call it a "GitHub key".
+- On a computer you sign in through the **GitHub CLI**: a `gh` extension on your computer (the connector) passes the
+  app's requests to GitHub with gh's own sign-in, so the browser keeps no GitHub key (docs/gh-connector.md).
+- Where that can't work (a phone, Safari, a computer you can't install on) you paste a **classic GitHub token** with
+  the `repo` scope. In the app we call it a "GitHub key". The app warns that it is the less safe way and will stop
+  being accepted in a future version.
 - The app asks GitHub who you are (`GET /user`) and uses your login, name and picture. That is your account.
   There are no separate passwords.
-- The token stays in this browser (localStorage). Signing out removes it.
+- The token, or `connector:<port>:<secret>` for the connector, stays in this browser (localStorage). Signing out
+  removes it.
 - People in a workspace are the people GitHub lets in (`GET /repos/{owner}/{repo}/assignees`). Each person also
   writes `people/<login>.json` the first time they open the workspace, so names and pictures work offline.
 - Anyone who can push to the repo can change anything. We don't sign files.
+
+### The GitHub CLI connector
+
+Usually a browser uses the GitHub CLI's sign-in through a small program on the same computer. It is
+described in [gh-connector.md](gh-connector.md).
 
 ### Joining a workspace (teammates)
 
@@ -47,11 +58,13 @@ The link opens a wizard with one step per screen:
 
 1. **Welcome**: what Sprawniej is, in one sentence, with the team's pictures.
 2. **GitHub account**: "I have one" or "Create one" (opens github.com/signup).
-3. **Accept the invitation**: a button to GitHub's invitation page. The app checks every few seconds and moves on
-   by itself once it is accepted.
-4. **Make your key**: a button opens GitHub's token page with everything filled in, next to three small
-   screenshots (scroll down, press the green button, copy). The pasted key is checked at once, and errors say what
-   to do ("This key can't open Acme's workspace yet. Did you accept the invitation in step 3?").
+3. **Sign in**: the GitHub CLI's steps (install it, add the extension, run `gh sprawniej`), and once the browser is
+   connected the app comes back to the join link and goes on by itself. Below them, or straight away on a phone or
+   in Safari, **Sign in with a GitHub key**: a button opens GitHub's token page with everything filled in, next to
+   three small screenshots (scroll down, press the green button, copy), under a yellow warning that keys are the
+   less safe way. The pasted key is checked at once, and errors say what to do.
+4. **Joining**: the app accepts the waiting GitHub invitation itself. With none for this account it says whom to
+   ask, and with a link made for another account it says so.
 5. **That's you!**: your GitHub picture and name, and "Let's go".
 
 Join links use the app's public address: `VITE_PUBLIC_URL` at build time, or else the address the app is served
@@ -117,7 +130,7 @@ others are **followers**:
 - When a follower gets focus or is hidden, it asks the leader to check GitHub or to save now.
 - When the leader tab closes, the next tab in line gets the lock, loads the browser copy, sends again whatever the
   old leader hadn't confirmed, and carries on. Followers then send it anything still unconfirmed.
-- Signing out or entering a new GitHub key in one tab restarts the others.
+- Signing out, entering a new GitHub key or connecting the GitHub CLI in one tab restarts the others.
 
 So ten open tabs cost GitHub as much as one, and two tabs never race each other to save. A browser without Web
 Locks lets every tab lead on its own.

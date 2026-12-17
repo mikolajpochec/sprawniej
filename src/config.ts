@@ -4,6 +4,12 @@
  */
 const PUBLIC_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.trim()
 
+/** what installs the connector (connector/gh-sprawniej, a submodule of its own repository; gh installs only from a `gh-…` one) */
+export const CONNECTOR_INSTALL = 'gh extension install mikolajpochec/gh-sprawniej'
+export const CONNECTOR_START = 'gh sprawniej'
+/** the step-by-step guide to the connector, for teammates (docs/connector-setup.md) */
+export const CONNECTOR_GUIDE = 'https://github.com/mikolajpochec/sprawniej/blob/main/docs/connector-setup.md'
+
 const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local')
 
 /** The app's public address, ending in "/". Null while running on this computer: such links wouldn't work for anyone else. */

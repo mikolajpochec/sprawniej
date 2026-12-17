@@ -4,6 +4,7 @@ import { App } from '@/app/App'
 import { Crash } from '@/app/Crash'
 import { watchForUpdates } from '@/app/updates'
 import * as actions from '@/data/actions'
+import { watchOtherTabs } from '@/session'
 import { useSync, workspace } from '@/sync/engine'
 import './index.css'
 
@@ -14,6 +15,7 @@ window.sprawniej = { ...window.sprawniej, actions: { ...actions }, sync: { statu
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('sprawniej:reloaded-for-update'), 10_000))
 
 watchForUpdates()
+watchOtherTabs()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

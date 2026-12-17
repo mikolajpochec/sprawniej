@@ -17,8 +17,13 @@ import { renameMe, renameWorkspace, setAutoArchive, setMyAvatar } from '@/data/a
 import { AUTO_ARCHIVE_MONTHS, isGuest, type Person } from '@/model/schema'
 import { useData } from '@/data/store'
 import { inviteMessage, joinLink } from '@/features/onboarding/joinLink'
+import { ConnectorHelp } from '@/features/onboarding/ConnectorHelp'
+import { KeyWarning } from '@/features/onboarding/KeyStep'
+import { connectorBlocked } from '@/features/onboarding/signInWay'
+import { WhyKey } from '@/features/onboarding/SignInWays'
 import { Problem } from '@/features/onboarding/Step'
 import { getRepo, GitHubError, invite, listSentInvitations, plainError, repoKey, type SentInvitation } from '@/github/api'
+import { isConnector } from '@/github/connector'
 import { useSession } from '@/session'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
@@ -341,6 +346,7 @@ function MyPicture({ me }: { me: Person }) {
 
 function Account() {
   const user = useSession((s) => s.user)
+  const viaCli = useSession((s) => isConnector(s.token))
   const mine = useData((s) => (user ? s.people[user.login] : undefined))
   const { signOut, busy, dialog } = useSignOut()
   const me = mine ?? user
@@ -373,8 +379,40 @@ function Account() {
           {busy ? <Loader2 className="animate-spin" /> : <LogOut />} Sign out
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+      {viaCli ? (
+        <p className="text-sm text-muted-foreground">
+          You’re signed in through the GitHub CLI on this computer, with no key kept in this browser. Sprawniej saves while “gh sprawniej” runs. Signing out removes the workspace copy from this browser
+          and disconnects it (when the connector runs).
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+          <SwitchToCli />
+        </>
+      )}
       {dialog}
+    </div>
+  )
+}
+
+/** signed in with a key: the safer way, and how to move to it (connecting replaces the key here) */
+function SwitchToCli() {
+  const [open, setOpen] = useState(false)
+  const [blocked] = useState(() => connectorBlocked())
+  return (
+    <div className="flex flex-col gap-3">
+      <WhyKey blocked={blocked} />
+      <KeyWarning />
+      {!blocked &&
+        (open ? (
+          <div className="rounded-lg border p-4">
+            <ConnectorHelp />
+          </div>
+        ) : (
+          <Button variant="outline" className="w-fit" onClick={() => setOpen(true)}>
+            Switch to the GitHub CLI
+          </Button>
+        ))}
     </div>
   )
 }

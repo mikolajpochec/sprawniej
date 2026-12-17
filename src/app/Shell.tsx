@@ -10,6 +10,7 @@ import { clearSelection } from '@/features/issues/selection'
 import { SelectionBar } from '@/features/issues/SelectionBar'
 import { CommandPalette } from './CommandPalette'
 import { JoinTeams } from './JoinTeams'
+import { KeyNudge } from './KeyNudge'
 import { Tour } from './Tour'
 import { useChrome } from './chrome'
 import { useShortcuts } from './shortcuts'
@@ -67,6 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <SelectionBar />
       <JoinTeams />
       <Tour />
+      <KeyNudge />
     </div>
   )
 }

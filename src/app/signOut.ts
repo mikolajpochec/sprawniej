@@ -1,5 +1,6 @@
 import { useData, EMPTY } from '@/data/store'
 import { resetProjection } from '@/data/project'
+import { unpair } from '@/github/connector'
 import { useSession } from '@/session'
 import { setWorkspace, workspace } from '@/sync/engine'
 import { wipeAllCopies } from '@/sync/local'
@@ -11,7 +12,10 @@ export async function signOutEverywhere(then = '#/') {
   await wipeAllCopies()
   resetProjection()
   useData.setState({ ...EMPTY })
-  useSession.getState().signOut()
+  const s = useSession.getState()
+  const key = s.token
+  s.signOut()
+  if (key) await unpair(key) // then the connector on this computer forgets this browser too (it may not be running)
   localStorage.removeItem('sprawniej-displays')
   location.hash = then
   location.reload() // closes the open databases so the wipe can finish

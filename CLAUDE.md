@@ -3,8 +3,9 @@
 Sprawniej is our internal tool for planning and tracking work: issues, teams, projects and views with emojis, in a
 list or on a board. It is a
 static web app (GitHub Pages). **The workspace is a GitHub repo**: every issue, comment and view is a small file
-in it, and the app saves by committing and pushing. There is no server of our own. Sign-in is a classic GitHub
-token, so your GitHub account is your Sprawniej account.
+in it, and the app saves by committing and pushing. There is no server of our own. Sign-in goes through the GitHub
+CLI, by a small connector on each person's computer (`connector/gh-sprawniej`), with a classic GitHub token as the
+fallback where it can't run (phones, Safari). Either way your GitHub account is your Sprawniej account.
 
 Read before changing things:
 - [docs/architecture.md](docs/architecture.md): how the pieces fit, how saving and syncing work, merge rules
@@ -12,6 +13,9 @@ Read before changing things:
 - [docs/design.md](docs/design.md): how screens should look
 - [docs/linear-import.md](docs/linear-import.md): what the Linear import brings over
 - [docs/user-guide.md](docs/user-guide.md): the guide for teammates (also the in-app Help page)
+- [docs/gh-connector.md](docs/gh-connector.md): how the GitHub CLI connector works, what it lets through and why
+- [docs/connector-setup.md](docs/connector-setup.md): setting the connector up, for teammates (linked from the app)
+- [docs/connector-for-agents.md](docs/connector-for-agents.md): signing in through the connector in an automated browser
 
 ## Golden rules
 - **No Save buttons, ever.** Every change saves by itself. If something seems to need one, it needs auto-save instead.
@@ -39,14 +43,23 @@ Read before changing things:
   status never changes category. Each team has a workflow: built-in statuses (renamed or reordered for everyone in
   `builtin-statuses/`, left out per team with `hiddenIn`), statuses of the workspace's own (`statuses/`, per team), a
   default status, triage and automations (in `team.json`). The Linear import brings all of it.
-- **Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server.
+- **Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server. The one exception is the GitHub CLI
+  connector (`connector/gh-sprawniej`, see [docs/gh-connector.md](docs/gh-connector.md)). It is a proxy that runs only
+  on the person's own computer and uses the GitHub CLI's own sign-in, so there is still no server and no OAuth app of
+  ours.
 - **No agents or AI features.**
 
 ## Code map
 `src/app` frame and routes · `src/model` schemas and statuses · `src/data` store, selectors, actions ·
 `src/features/<area>` screens · `src/components` small shared pieces · `src/ui` shadcn components (generated with
 `bunx --bun shadcn@latest add <name>`; fix the `cn` import to `@/lib/utils` after adding) · `src/github` every call to
-GitHub · `src/sync` the local copy, saving, pulling and merging · `src/session.ts` who is signed in.
+GitHub (straight with a key, or through the connector in `src/github/connector.ts`) · `src/sync` the local copy, saving,
+pulling and merging · `src/session.ts` who is signed in · `connector/gh-sprawniej` the GitHub CLI connector, a `gh`
+extension in its own repository (`mikolajpochec/gh-sprawniej`), included as a git submodule. Clone with
+`--recurse-submodules` (or run `git submodule update --init`). The app imports `@connector/protocol.ts`; the
+connector's own tests and checks run in its repository, and `tests/connector.test.ts` here tests the page talking to
+it, with its fake GitHub (`@connector/tests/harness.ts`). A change to the connector is a commit there first, then a
+commit here that moves the submodule to it.
 
 ## Releasing
 `main` deploys to GitHub Pages and **real people use it**.
@@ -59,23 +72,35 @@ GitHub · `src/sync` the local copy, saving, pulling and merging · `src/session
   - MINOR: a new feature, or a visible change to how something works.
   - MAJOR: the repo format changes, or people's habits break.
 - Source-only work (docs, tests, invisible refactors) doesn't bump anything.
+- **The connector goes first.** It passes on only the calls the app makes (`connector/gh-sprawniej/rules.ts`). A new
+  call to GitHub, a call with other parameters or body, or a new top folder in a workspace (`OURS`) needs a rule in the
+  connector and a connector release (a `v*` or `beta-*` tag in `mikolajpochec/gh-sprawniej`) before the app that uses it is
+  merged, or people's saves get refused. Point the submodule at the released commit (docs/gh-connector.md, "Before a
+  release").
 
 ## Commits
 Title line only, plain words. No AI attribution trailers.
 
 ## Testing
 - `bun test` for logic (`tests/`): selectors, merging, ordering, import mapping. Keep logic in plain functions so it can be tested.
+  It runs only `tests/` (`bunfig.toml`); the connector's own tests run with `bun test` inside `connector/gh-sprawniej`.
 - Browser checks: **never drive the user's own Chrome.** Use a private headless browser: `bun add playwright-core`
   in a scratch folder, `chromium.launchPersistentContext('<scratch>/profile', { channel: 'chrome', headless: true,
   serviceWorkers: 'block' })` against `bunx vite preview --port 5299` of a fresh `bun run build`. Blocking the
   service worker stops the PWA cache from serving an older build.
+- Browser checks sign in **through the connector**, as people do: this checkout's connector on a port of its own,
+  with throwaway settings and `--no-open`, never the user's own (port 47615, `~/.config/sprawniej-connector`).
+  Follow [docs/connector-for-agents.md](docs/connector-for-agents.md) step by step.
+- A GitHub key is still the fallback (phones, Safari). When a change touches signing in, check it with a key too.
 - Two people at once: two origins (ports 5298 and 5297) have separate storage. Two tabs on the same origin share
-  one leader (docs/architecture.md, "Several tabs"); test both.
+  one leader (docs/architecture.md, "Several tabs"); test both. Each person gets a connector of their own
+  (docs/connector-for-agents.md, "Two people at once").
 - Sync tests use a throwaway repo, never a real team's workspace.
 - `window.sprawniej` has `data` (the store), `actions` (everything a person can do) and `sync` (`status`, `workspace()`),
   so a script can drive and check the app without clicking through every screen. Call `sync.workspace().syncNow()` to
   sync at once instead of waiting 30 s (in a follower tab it asks the leader, which skips checks closer than 5 s apart).
 - Never write a GitHub key into a file (scripts, `.env`, the repo). Pass it as an environment variable for one command.
+  The connector needs none, it uses gh's own sign-in.
 
 ## Design
 Follow [docs/design.md](docs/design.md). Use a shadcn component before writing a new one. Bright colours are only for

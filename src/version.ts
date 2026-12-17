@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.12.2'
+export const APP_VERSION = '1.13.0'
 
 export interface Release {
   version: string
@@ -18,6 +18,16 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.13.0',
+    date: '2026-12-18',
+    title: 'Sign in with the GitHub CLI',
+    notes: [
+      'Sign in through the GitHub CLI on your computer, so your browser keeps no GitHub key. You install a small connector once, and it can start by itself when you log in',
+      'Connect by typing a short code into Sprawniej, or by opening a link',
+      'Signed in with a GitHub key? Sprawniej asks you once to switch, and your key keeps working until you do',
+    ],
+  },
   {
     version: '1.12.2',
     date: '2026-12-07',

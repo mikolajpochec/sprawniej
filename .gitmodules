@@ -1,0 +1,3 @@
+[submodule "connector/gh-sprawniej"]
+	path = connector/gh-sprawniej
+	url = https://github.com/mikolajpochec/gh-sprawniej.git

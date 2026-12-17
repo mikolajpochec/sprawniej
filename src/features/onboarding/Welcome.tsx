@@ -1,16 +1,40 @@
-/** First screen for someone who opens Sprawniej without a join link. */
+/** First screen for someone who opens Sprawniej without a join link. Signing in goes through the GitHub CLI; a key is the fallback. */
 import { useState } from 'react'
 import { useSession } from '@/session'
 import { Button } from '@/ui/button'
+import { ConnectorHelp } from './ConnectorHelp'
 import { KeyStep } from './KeyStep'
+import { KeyInstead, WhyKey } from './SignInWays'
+import { connectorBlocked } from './signInWay'
 import { Step } from './Step'
 
 export function Welcome() {
   const signIn = useSession((s) => s.signIn)
-  const [stage, setStage] = useState<'hello' | 'key'>('hello')
+  const [blocked] = useState(() => connectorBlocked())
+  const [stage, setStage] = useState<'hello' | 'key' | 'connector'>('hello')
+  if (stage === 'connector') {
+    return (
+      <Step title="Sign in with GitHub" wide footer={<Button variant="ghost" onClick={() => setStage('hello')}>Back</Button>}>
+        <ConnectorHelp />
+        <KeyInstead onPick={() => setStage('key')} />
+      </Step>
+    )
+  }
   if (stage === 'key') {
     return (
-      <Step title="Sign in with a GitHub key" wide footer={<Button variant="ghost" onClick={() => setStage('hello')}>Back</Button>}>
+      <Step
+        title="Sign in with a GitHub key"
+        wide
+        footer={
+          <>
+            {!blocked && <Button variant="outline" onClick={() => setStage('connector')}>Use the GitHub CLI instead</Button>}
+            <Button variant="ghost" onClick={() => setStage('hello')}>
+              Back
+            </Button>
+          </>
+        }
+      >
+        <WhyKey blocked={blocked} />
         <KeyStep onDone={signIn} />
       </Step>
     )
@@ -19,7 +43,7 @@ export function Welcome() {
     <Step
       title="Welcome to Sprawniej"
       footer={
-        <Button size="lg" onClick={() => setStage('key')}>
+        <Button size="lg" onClick={() => setStage(blocked ? 'key' : 'connector')}>
           Sign in with GitHub
         </Button>
       }
