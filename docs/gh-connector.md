@@ -315,27 +315,27 @@ What it doesn't solve:
 
 ## Before a release
 
-2. Publish `connector/gh-sprawniej` as its own repository, `mikolajpochec/gh-sprawniej` (the name gh needs, and what
+1. Publish `connector/gh-sprawniej` as its own repository, `mikolajpochec/gh-sprawniej` (the name gh needs, and what
    `CONNECTOR_INSTALL` in `src/config.ts` points at), and release it before merging the app. Release only `build.sh`
    builds, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
    `-linux-arm64`, `-windows-amd64.exe`), from CI with a pinned Bun version and build attestations, with protected
    tags, so nobody needs Bun and an install can be checked (`gh attestation verify`). Say what `--pin` means for
    updates. A pinned install doesn't upgrade, so the "update the connector" message has to mention it.
-3. `protocol.ts` is then copied into the app. Add a test that fails when the two copies differ, and a protocol version
+2. `protocol.ts` is then copied into the app. Add a test that fails when the two copies differ, and a protocol version
    in the hello so either side can say the other is too old.
-4. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
+3. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
    needs a rule in the connector first, so release the connector before the app that uses it. Add a test that runs every call in `src/github/api.ts` through
    `rules.ts` across repositories of each kind, so a new call without a rule fails in CI.
-5. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
+4. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
    answers, the log), and decide whether Windows gets it (a Scheduled Task or the Run key). The tests only check the
    files and commands.
-6. Try saving on a throwaway workspace with a real account, and the checks against real GitHub: a workspace's
+5. Try saving on a throwaway workspace with a real account, and the checks against real GitHub: a workspace's
    `contents/sprawniej.json`, an empty repository's `commits` answering 409, a big tree's `truncated`. So far only a
    made-up GitHub was used.
-7. Drive it in real browsers: Chrome's Local Network Access prompt, Edge, Firefox, and two tabs at once. Try opening
+6. Drive it in real browsers: Chrome's Local Network Access prompt, Edge, Firefox, and two tabs at once. Try opening
    the link on Linux (including a browser installed as a snap) and Windows (PowerShell's input, the path). Only macOS
    was checked. Check that gh sets `GH_PATH` for extensions on each.
-8. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
+7. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
    release on its own. A rolled-back build that doesn't know the connector would send `connector:…` to GitHub as a
    key, so never roll back past it.
-9. Pick the version and add the changelog entry. The user guide already has a section.
+8. Pick the version and add the changelog entry. The user guide already has a section.
