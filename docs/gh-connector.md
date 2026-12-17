@@ -70,8 +70,8 @@ ask nothing.
 `running-<port>.json`.
 
 `gh sprawniej` first tries to run the connector itself. Right after setup it waits up to 5 seconds for the one
-started at login. If the port is free, it runs the connector in its terminal. It makes a link when no browser is
-connected yet, Enter makes a new one, and Ctrl+C stops it and ends the link. If the port is taken by a connector
+started at login. If the port is free, it runs the connector in its terminal. It makes a link at once (run by a
+script, only when no browser is connected yet), Enter makes a new one, and Ctrl+C stops it and ends the link. If the port is taken by a connector
 named in `running-<port>.json` that still runs, it only makes a link. It writes the code into the pairings file,
 which the running connector reads on each request, opens the link, and waits until a browser used it ("A browser
 connected as @login") or the person presses Ctrl+C, which ends the link. Enter makes a new link and ends the one
