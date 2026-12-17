@@ -4,6 +4,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { visible } from '../connector/gh-sprawniej/style'
+
 const WRAPPER = resolve(import.meta.dir, '../connector/gh-sprawniej/gh-sprawniej')
 const MAIN = resolve(import.meta.dir, '../connector/gh-sprawniej/main.ts')
 const BUILD = resolve(import.meta.dir, '../connector/gh-sprawniej/build.sh')
@@ -391,5 +393,40 @@ describe('asking gh', () => {
     expect(calls().length).toBe(before + 1)
     await g.token('ana', true)
     expect(calls().length).toBe(before + 2)
+  })
+})
+
+describe('how it looks', () => {
+  const ESC = '\x1b['
+  const run = (args: string[], env: Record<string, string> = {}) => {
+    const cfg = mkdtempSync(join(tmpdir(), 'sprawniej-look-'))
+    return Bun.spawnSync([process.execPath, MAIN, ...args], { env: { PATH: process.env.PATH!, HOME: process.env.HOME!, XDG_CONFIG_HOME: cfg, ...env }, stdin: 'ignore' })
+  }
+
+  test('no colour codes when the output goes to another program', () => {
+    for (const args of [['--help'], ['forget'], ['--port', '1']]) {
+      const r = run(args)
+      expect(r.stdout.toString() + r.stderr.toString()).not.toContain(ESC)
+    }
+  })
+  test('FORCE_COLOR gives colour, with the same words', () => {
+    const r = run(['forget'], { FORCE_COLOR: '1' })
+    expect(r.stdout.toString()).toContain(ESC)
+    expect(visible(r.stdout.toString())).toContain('Every browser is disconnected.')
+  })
+  test('the help is in colour too', () => {
+    const r = run(['--help'], { FORCE_COLOR: '1' })
+    expect(r.stdout.toString()).toContain(ESC)
+    expect(visible(r.stdout.toString())).toContain('gh sprawniej forget')
+  })
+  test('an error is marked in colour on its own stream', () => {
+    const r = run(['--port', '1'], { FORCE_COLOR: '1' })
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr.toString()).toContain(ESC)
+    expect(visible(r.stderr.toString())).toContain('✖ The port is a number')
+  })
+  test('NO_COLOR wins', () => {
+    const r = run(['forget'], { FORCE_COLOR: '1', NO_COLOR: '1' })
+    expect(r.stdout.toString()).not.toContain(ESC)
   })
 })

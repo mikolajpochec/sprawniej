@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LABEL, launchAgent, plan, serviceProgram, systemdUnit, UNIT, type Plan, type ServiceSpec } from '../connector/gh-sprawniej/service'
 import { setup, type Settings, type SetupIO } from '../connector/gh-sprawniej/setup'
+import type { Kind } from '../connector/gh-sprawniej/style'
 
 const spec: ServiceSpec = {
   program: ['/Users/ana/.local/share/gh/extensions/gh-sprawniej/gh-sprawniej-darwin-arm64', 'serve', '--app', 'https://x.example/a?b=1&c=<2>'],
@@ -113,16 +114,22 @@ function computer(answers: string[], o: { installed?: boolean; fail?: boolean; l
   const files = new Map<string, string>()
   const ran: string[][] = []
   const said: string[] = []
+  const kinds: (Kind | undefined)[] = []
   const asked: string[] = []
+  const hints: (string | undefined)[] = []
   let saved: Settings | undefined
   let installed = !!o.installed
   const io: SetupIO = {
-    ask: async (q, yes) => {
+    ask: async (q, yes, hint) => {
       asked.push(q)
+      hints.push(hint)
       const a = answers.shift() ?? ''
       return a === '' ? yes : /^y/i.test(a)
     },
-    say: (l) => said.push(l),
+    say: (l, kind) => {
+      said.push(l)
+      kinds.push(kind)
+    },
     installed: () => installed,
     write: (f, c) => {
       if (o.locked) throw Object.assign(new Error(`EACCES: permission denied, open '${f}'`), { code: 'EACCES' })
@@ -139,7 +146,7 @@ function computer(answers: string[], o: { installed?: boolean; fail?: boolean; l
     },
     saveSettings: (s) => (saved = s),
   }
-  return { io, files, ran, said, asked, saved: () => saved }
+  return { io, files, ran, said, kinds, asked, hints, saved: () => saved }
 }
 const p: Plan = plan('darwin', spec, { uid: 501, configHome: '/Users/ana/.config' })!
 
@@ -206,6 +213,35 @@ describe('the setup questions', () => {
     expect(await setup(null, {}, c.io)).toEqual({ atLogin: false, open: true })
     expect(c.asked).toHaveLength(1)
     expect(c.said.join('\n')).toContain('isn’t offered')
+  })
+})
+
+describe('how the setup reads', () => {
+  test('each question fits on one row of a narrow terminal, with the details as a hint under it', async () => {
+    const c = computer(['', ''])
+    await setup(p, {}, c.io)
+    for (const q of c.asked) expect(`? ${q} (Y/n) `.length).toBeLessThanOrEqual(80)
+    expect(c.hints.every((h) => !!h)).toBe(true)
+  })
+  test('it starts: marked as done', async () => {
+    const c = computer(['', ''])
+    await setup(p, {}, c.io)
+    expect(c.kinds[c.said.findIndex((l) => /runs now/.test(l))]).toBe('ok')
+  })
+  test('the computer won’t start it: marked as a warning', async () => {
+    const c = computer(['', ''], { fail: true })
+    await setup(p, {}, c.io)
+    expect(c.kinds[c.said.findIndex((l) => /couldn’t/.test(l))]).toBe('warn')
+  })
+  test('taken away: marked as done', async () => {
+    const c = computer(['n', ''], { installed: true })
+    await setup(p, { atLogin: true }, c.io)
+    expect(c.kinds[c.said.findIndex((l) => /no longer/.test(l))]).toBe('ok')
+  })
+  test('not offered here: marked as information', async () => {
+    const c = computer([''])
+    await setup(null, {}, c.io)
+    expect(c.kinds[c.said.findIndex((l) => /isn’t offered/.test(l))]).toBe('info')
   })
 })
 
