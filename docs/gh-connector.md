@@ -327,7 +327,7 @@ What it doesn't solve:
    at `connector/gh-sprawniej`. The app imports `protocol.ts` from it as `@connector/protocol.ts`, and its tests of the
    page talking to the connector (`tests/connector.test.ts`) use the connector's own fake GitHub
    (`@connector/tests/harness.ts`), so nothing is copied. Make the repository public and push it, with protected
-   `v*` tags. Its Release workflow runs on a tag: tests, builds with `build.sh` and a pinned Bun, attests the builds
+   `v*` and `beta-*` tags. Its Release workflow runs on a tag: tests, builds with `build.sh` and a pinned Bun, attests the builds
    (`gh attestation verify <file> --repo mikolajpochec/gh-sprawniej` checks an install) and publishes them as a
    release, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
    `-linux-arm64`, `-windows-amd64.exe`). Release it before merging the app, and point the submodule here at the

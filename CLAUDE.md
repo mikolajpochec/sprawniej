@@ -74,7 +74,7 @@ commit here that moves the submodule to it.
 - Source-only work (docs, tests, invisible refactors) doesn't bump anything.
 - **The connector goes first.** It passes on only the calls the app makes (`connector/gh-sprawniej/rules.ts`). A new
   call to GitHub, a call with other parameters or body, or a new top folder in a workspace (`OURS`) needs a rule in the
-  connector and a connector release (a `v*` tag in `mikolajpochec/gh-sprawniej`) before the app that uses it is
+  connector and a connector release (a `v*` or `beta-*` tag in `mikolajpochec/gh-sprawniej`) before the app that uses it is
   merged, or people's saves get refused. Point the submodule at the released commit (docs/gh-connector.md, "Before a
   release").
 
