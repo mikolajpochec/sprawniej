@@ -3,6 +3,13 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.13.0: Sign in with the GitHub CLI
+*2026-12-18*
+
+- Sign in through the GitHub CLI on your computer, so your browser keeps no GitHub key. You install a small connector once, and it can start by itself when you log in
+- Connect by typing a short code into Sprawniej, or by opening a link
+- Signed in with a GitHub key? Sprawniej asks you once to switch, and your key keeps working until you do
+
 ## 1.12.2: Status menu closes on a second click
 *2026-12-07*
 
