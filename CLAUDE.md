@@ -39,7 +39,10 @@ Read before changing things:
   status never changes category. Each team has a workflow: built-in statuses (renamed or reordered for everyone in
   `builtin-statuses/`, left out per team with `hiddenIn`), statuses of the workspace's own (`statuses/`, per team), a
   default status, triage and automations (in `team.json`). The Linear import brings all of it.
-- **Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server.
+- **Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server. The one exception is the GitHub CLI
+  connector (`connector/gh-sprawniej`, see [docs/gh-connector.md](docs/gh-connector.md)). It is a proxy that runs only
+  on the person's own computer and uses the GitHub CLI's own sign-in, so there is still no server and no OAuth app of
+  ours.
 - **No agents or AI features.**
 
 ## Code map
