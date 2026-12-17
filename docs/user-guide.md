@@ -9,11 +9,11 @@ You need two things, and the join link walks you through both:
 
 1. **A GitHub account.** GitHub is where Sprawniej keeps the team's work. If you don't have an account, the join
    link helps you make one (it's free).
-2. **The GitHub CLI on your computer.** It's GitHub's own app for your computer, and Sprawniej signs in through
-   it, so no GitHub key is kept in your browser. You set it up once, in a terminal (Terminal on a Mac,
-   PowerShell on Windows). The steps are:
+2. **The GitHub CLI on your computer.** By default Sprawniej talks to GitHub through the GitHub CLI (`gh`),
+   using a small connector installed on your computer. Your sign-in stays in gh, and your browser keeps no
+   GitHub key. Set it up once in a terminal:
    1. Install it from [cli.github.com](https://cli.github.com) and sign in with `gh auth login`.
-   2. Add Sprawniej to it with `gh extension install mikolajpochec/gh-sprawniej`.
+   2. Install the connector with `gh extension install mikolajpochec/gh-sprawniej`.
    3. Run `gh sprawniej`. The first time, on a Mac or Linux, it offers to start by itself whenever you log in to
       your computer. Say yes, so your work is always saved. Then it opens Sprawniej to connect your browser (if
       it asks, press Enter). If it opens a different browser, copy the link it shows into the one you use.

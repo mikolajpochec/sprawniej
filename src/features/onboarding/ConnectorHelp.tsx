@@ -8,8 +8,8 @@ export function ConnectorHelp() {
   return (
     <div className="text-sm text-muted-foreground">
       <p>
-        Sprawniej talks to GitHub through the <b className="text-foreground">GitHub CLI</b>, GitHub’s own app for your computer. Your sign-in stays there, and no GitHub key is
-        kept in this browser. You set it up once, in a terminal (Terminal on a Mac, PowerShell on Windows).
+        By default Sprawniej talks to GitHub through the <b className="text-foreground">GitHub CLI</b> (<code>gh</code>), using a small connector installed on your
+        computer. Your sign-in stays in gh, and this browser keeps no GitHub key. Set it up once in a terminal.
       </p>
       <ol className="mt-4 flex list-decimal flex-col gap-4 pl-5">
         <li>
@@ -21,7 +21,7 @@ export function ConnectorHelp() {
           <Command>gh auth login</Command>
         </li>
         <li>
-          Add Sprawniej to it.
+          Install the connector.
           <Command>{CONNECTOR_INSTALL}</Command>
         </li>
         <li>
