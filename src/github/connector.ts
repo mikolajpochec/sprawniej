@@ -39,10 +39,10 @@ export function readConnectorKey(key: string): ConnectorRef | null {
 
 export const isConnector = (key: string | undefined): boolean => !!key && readConnectorKey(key) !== null
 
-/** where a code typed on the sign-in screen leads: the connect screen, as the link would, or null when it is no code */
-export function typedConnectPath(typed: string): string | null {
+/** a code typed on the sign-in screen: always for the connector's own port; null when it is no code */
+export function readTypedCode(typed: string): { port: number; code: string } | null {
   const code = readShortCode(typed)
-  return code && `/connect/${DEFAULT_PORT}/${code}`
+  return code ? { port: DEFAULT_PORT, code } : null
 }
 
 /** `#/connect/<port>/<code>`, the link the connector opens. Only the connector's own port, unless `anyPort` (a development build) */

@@ -194,7 +194,7 @@ export function JoinWizard() {
             </Button>
           }
         >
-          <ConnectorHelp />
+          <ConnectorHelp onConnected={() => setStage('joining')} />
           <p className="mt-4 text-sm text-muted-foreground">Once your browser is connected, Sprawniej brings you back here to join {name}.</p>
           <KeyInstead onPick={() => setStage('key')} />
         </Step>

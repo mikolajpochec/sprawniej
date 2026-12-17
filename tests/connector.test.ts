@@ -8,7 +8,7 @@ import { fileStore } from '../connector/gh-sprawniej/store'
 import { opened, opener, tidyOpened } from '../connector/gh-sprawniej/open'
 import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, openAnswer, openRequest, PROOF_HEADER, readTag, SEALED_PATH, sealAnswer, sealRequest, sessionKey, sizeTag, WINDOW } from '../connector/gh-sprawniej/protocol'
 import { connector, type Gh } from '../connector/gh-sprawniej/server'
-import { ConnectorNotRunning, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, typedConnectPath, unpair, viaConnector } from '@/github/connector'
+import { ConnectorNotRunning, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, readTypedCode, unpair, viaConnector } from '@/github/connector'
 import * as api from '@/github/api'
 import { unsavedHere } from '@/components/signOutText'
 
@@ -1293,14 +1293,14 @@ describe('in the browser', () => {
     expect(readConnectLink('#/join/a/b')).toBeNull()
   })
 
-  test('a typed code leads to the same place as a link, on the connector’s own port', () => {
-    expect(typedConnectPath('k7f2 qxm9')).toBe(`/connect/${DEFAULT_PORT}/K7F2QXM9`)
-    expect(readConnectLink(`#${typedConnectPath('K7F2-QXM9')}`)).toEqual({ port: DEFAULT_PORT, code: 'K7F2QXM9' })
+  test('a typed code connects to the connector’s own port, read loosely', () => {
+    expect(readTypedCode('k7f2 qxm9')).toEqual({ port: DEFAULT_PORT, code: 'K7F2QXM9' })
+    expect(readTypedCode('K7F2-QXM9')).toEqual({ port: DEFAULT_PORT, code: 'K7F2QXM9' })
   })
-  test('something that isn’t a code leads nowhere', () => {
-    expect(typedConnectPath('')).toBeNull()
-    expect(typedConnectPath('K7F2')).toBeNull()
-    expect(typedConnectPath('../../x')).toBeNull()
+  test('something that isn’t a code is none', () => {
+    expect(readTypedCode('')).toBeNull()
+    expect(readTypedCode('K7F2')).toBeNull()
+    expect(readTypedCode('../../x')).toBeNull()
   })
 
   test('every request Sprawniej makes gets through', async () => {
