@@ -45,7 +45,8 @@ Safari get then.
 
 ```sh
 gh extension install mikolajpochec/gh-sprawniej   # once
-gh sprawniej            # connects a browser; starts the connector first when it doesn't run
+gh sprawniej            # connects a browser; starts the connector in the background first when it doesn't run
+gh sprawniej stop       # stops the connector running in the background
 gh sprawniej setup      # the questions again (start at login, open the browser by itself)
 gh sprawniej forget     # disconnects every browser (while it runs or not)
 ```
@@ -69,15 +70,21 @@ ask nothing.
 `~/Library/Logs/sprawniej-connector.log`, where links must not end up). A running connector notes its process in
 `running-<port>.json`.
 
-`gh sprawniej` first tries to run the connector itself. Right after setup it waits up to 5 seconds for the one
-started at login. If the port is free, it runs the connector in its terminal. It makes a link at once (run by a
-script, only when no browser is connected yet), Enter makes a new one, and Ctrl+C stops it and ends the link. If the port is taken by a connector
-named in `running-<port>.json` that still runs, it only makes a link. It writes the code into the pairings file,
+`gh sprawniej` never runs the connector in its own terminal. Right after setup it waits up to 5 seconds for the one
+started at login. Then it asks the port (`POST /hello` with the app's origin, never trusting the note alone): when
+no connector answers, it starts `serve` in the background (a process of its own, detached from the terminal, with
+the same `--app` and `--port`, what it says going to `connector.log` next to the pairings) and waits until it
+answers, or says the port is taken when it ends. A connector for another address (`--app`) on the port is said, with
+how to stop it. Either way it then only makes a link. It makes one at once (run by a script, only when no browser
+is connected yet), Enter makes a new one, and Ctrl+C closes it and ends the link, while the connector goes on. Only
+then it says how to stop the connector. `gh sprawniej stop` ends the process named in `running-<port>.json` with
+SIGTERM, only when a connector answers on the port and `ps` shows that process runs `serve` (a number reused by
+another program is left alone). It ends cleanly, so launchd and systemd don't start it again before the next login. It writes the code into the pairings file,
 which the running connector reads on each request, opens the link, and waits until a browser used it ("A browser
 connected as @login") or the person presses Ctrl+C, which ends the link. Enter makes a new link and ends the one
 before. Run by a script with a browser connected already, it makes none. A link connects the account gh is signed
-in to when `gh sprawniej` started. A connector that can't get the port (the one at login while another runs in a
-terminal) ends with an error and leaves the other's link alone. launchd and systemd keep starting it again every
+in to when `gh sprawniej` started. A connector that can't get the port (the one at login while one started by hand
+runs) ends with an error and leaves the other's link alone. launchd and systemd keep starting it again every
 few seconds until it gets the port, which writes a line to its log each time.
 
 From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at

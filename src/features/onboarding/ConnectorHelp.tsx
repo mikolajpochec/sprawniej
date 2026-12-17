@@ -65,8 +65,8 @@ export function ConnectorHelp() {
           <Command>{CONNECTOR_INSTALL}</Command>
         </li>
         <li>
-          Start it. The first time, it offers to start by itself whenever you log in to your computer (on a Mac or Linux). Say yes, so your work is always saved. Then it
-          shows a link and a code. Open the link, or type the code here.
+          Start it. The first time, it offers to start by itself whenever you log in to your computer (on a Mac or Linux). Say yes, so your work is always saved. It keeps
+          running in the background, then shows a link and a code. Open the link, or type the code here.
           <Command>{CONNECTOR_START}</Command>
           <TypeCode />
         </li>

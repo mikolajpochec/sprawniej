@@ -252,10 +252,120 @@ describe('starting it', () => {
     // this test's own process: running, but no connector
     for (const f of ['running.json', `running-${port}.json`]) writeFileSync(join(dir, f), JSON.stringify({ pid: process.pid, port: Number(port) }), { mode: 0o600 })
     const cli = running(['--no-open', '--port', port], 'cfg-stale')
-    const out = await readUntil(cli, /Keep this window open|another window/)
+    try {
+      const out = await readUntil(cli, /#\/connect\//)
+      expect(out).toContain(`#/connect/${port}/`)
+      expect(await answers(port)).toBe(true)
+    } finally {
+      cli.kill()
+      await cli.exited
+      stopAt(port, 'cfg-stale')
+    }
+  })
+
+  /** something on the port answers as a connector does */
+  const answers = (port: string) =>
+    fetch(`http://127.0.0.1:${port}/hello`, { method: 'POST', headers: { Origin: 'https://mikolajpochec.github.io' } }).then(
+      (r) => r.headers.has('x-sprawniej-connector'),
+      () => false,
+    )
+  const stopAt = (port: string, cfg: string) =>
+    Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', MAIN, 'stop', '--port', port], {
+      cwd: root,
+      env: { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, cfg), GH_PATH: gh },
+      timeout: 10_000,
+    })
+  const noteOf = (port: string, cfg: string) => join(root, cfg, 'sprawniej-connector', `running-${port}.json`)
+
+  test('with nothing running, gh sprawniej starts the connector in the background, and ends once a browser connects while the connector goes on', async () => {
+    const port = freePort()
+    const cli = running(['--no-open', '--port', port], 'cfg-bg')
+    try {
+      const out = await readUntil(cli, /#\/connect\/\d+\/[\w-]+/)
+      const code = new RegExp(`#/connect/${port}/([\\w-]+)`).exec(out)?.[1]
+      expect(code).toBeDefined()
+      const paired = await fetch(`http://127.0.0.1:${port}/pair`, { method: 'POST', headers: { Origin: 'https://mikolajpochec.github.io', 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+      expect(paired.status).toBe(200)
+      expect(await Promise.race([cli.exited, Bun.sleep(5000).then(() => 'still running')])).toBe(0)
+      // the terminal is free, the connector isn't gone with it
+      expect(await answers(port)).toBe(true)
+      const pid = (JSON.parse(readFileSync(noteOf(port, 'cfg-bg'), 'utf8')) as { pid: number }).pid
+      expect(pid).not.toBe(cli.pid)
+    } finally {
+      cli.kill()
+      await cli.exited
+      stopAt(port, 'cfg-bg')
+    }
+  })
+
+  test('Ctrl+C while it waits for the browser ends the link, not the connector', async () => {
+    const port = freePort()
+    const cli = running(['--no-open', '--port', port], 'cfg-bg2')
+    try {
+      await readUntil(cli, /#\/connect\//)
+      cli.kill('SIGINT')
+      await cli.exited
+      expect(await answers(port)).toBe(true)
+    } finally {
+      stopAt(port, 'cfg-bg2')
+    }
+  })
+
+  test('gh sprawniej stop stops the one in the background', async () => {
+    const port = freePort()
+    const cli = running(['--no-open', '--port', port], 'cfg-stop')
+    await readUntil(cli, /#\/connect\//)
     cli.kill()
     await cli.exited
-    expect(out).toContain('Keep this window open')
+    expect(await answers(port)).toBe(true)
+    const stopped = stopAt(port, 'cfg-stop')
+    expect(stopped.exitCode).toBe(0)
+    expect(stopped.stdout.toString()).toContain('stopped')
+    expect(await answers(port)).toBe(false)
+    expect(existsSync(noteOf(port, 'cfg-stop'))).toBe(false)
+  })
+
+  test('with a connector for another address (--app) on the port, it says so, and gh sprawniej stop stops that one too', async () => {
+    const port = freePort()
+    const dev = running(['--no-open', '--port', port, '--app', 'http://localhost:5173/'], 'cfg-app')
+    try {
+      const out = await readUntil(dev, /#\/connect\//)
+      expect(out).toContain('for http://localhost:5173/')
+      expect(out).toContain(`http://localhost:5173/#/connect/${port}/`)
+      dev.kill()
+      await dev.exited
+      const other = running(['--no-open', '--port', port], 'cfg-app')
+      const said = await new Response(other.stderr).text()
+      expect(await other.exited).toBe(1)
+      expect(said).toContain('another address')
+      const stopped = stopAt(port, 'cfg-app')
+      expect(stopped.stdout.toString()).toContain('stopped')
+      expect(await fetch(`http://127.0.0.1:${port}/hello`, { method: 'POST' }).then(() => true, () => false)).toBe(false)
+    } finally {
+      dev.kill()
+      stopAt(port, 'cfg-app')
+    }
+  })
+
+  test('gh sprawniej stop with nothing running says so', () => {
+    const stopped = stopAt(freePort(), 'cfg-none')
+    expect(stopped.exitCode).toBe(0)
+    expect(stopped.stdout.toString()).toContain('isn’t running')
+  })
+
+  test('gh sprawniej stop never ends another program that got the noted number', async () => {
+    const port = freePort()
+    const other = Bun.spawn(['/bin/sleep', '30'])
+    try {
+      mkdirSync(join(root, 'cfg-other', 'sprawniej-connector'), { recursive: true, mode: 0o700 })
+      writeFileSync(noteOf(port, 'cfg-other'), JSON.stringify({ pid: other.pid, port: Number(port) }), { mode: 0o600 })
+      stopAt(port, 'cfg-other')
+      await Bun.sleep(300)
+      expect(other.exitCode).toBeNull()
+      expect(other.killed).toBe(false)
+    } finally {
+      other.kill()
+    }
   })
 
   test('a second connector on the same port is told the port is taken', () => {

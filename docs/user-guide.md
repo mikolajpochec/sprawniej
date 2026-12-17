@@ -18,8 +18,9 @@ You need two things, and the join link walks you through both:
       your computer. Say yes, so your work is always saved. Then it shows a link and a short code (like
       `K7F2-QXM9`). Open the link, or type the code on Sprawniej's sign-in screen. Either works once, for ten
       minutes.
-      Without starting by itself (on Windows, or if you said no), keep the window where it runs open while you
-      work.
+      The connector keeps running in the background, so you can close the terminal. Without starting by itself
+      (on Windows, or if you said no), run `gh sprawniej` again after you restart your computer. To stop it, run
+      `gh sprawniej stop`.
 
 Your browser may ask whether Sprawniej can reach apps on this device. Choose **Allow**. When you started from a join
 link, Sprawniej brings you back to it once your browser is connected, and accepts the GitHub invitation for you.
