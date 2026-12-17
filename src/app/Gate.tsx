@@ -12,7 +12,9 @@ import { setCollaborators } from '@/data/project'
 import { useData } from '@/data/store'
 import { ConnectScreen } from '@/features/onboarding/ConnectScreen'
 import { JoinWizard } from '@/features/onboarding/JoinWizard'
+import { ConnectorHelp } from '@/features/onboarding/ConnectorHelp'
 import { KeyStep } from '@/features/onboarding/KeyStep'
+import { connectorBlocked } from '@/features/onboarding/signInWay'
 import { PickWorkspace } from '@/features/onboarding/PickWorkspace'
 import { SetupWorkspace } from '@/features/onboarding/SetupWorkspace'
 import { Problem, Step } from '@/features/onboarding/Step'
@@ -144,8 +146,9 @@ function BadKeyDialog() {
   const bad = useSync((s) => s.state === 'bad-key')
   const why = useSync((s) => s.detail)
   const { signIn, token } = useSession()
-  /** connected through the GitHub CLI, but they'd rather make a key now */
+  /** they'd rather make a key now than use the GitHub CLI */
   const [useKey, setUseKey] = useState(false)
+  const [blocked] = useState(() => connectorBlocked())
   if (isConnector(token) && !useKey)
     return (
       <Dialog open={bad}>
@@ -171,10 +174,26 @@ function BadKeyDialog() {
         </DialogContent>
       </Dialog>
     )
+  // a key that stopped working: the GitHub CLI first, so there's no key to renew again
+  if (!isConnector(token) && !useKey && !blocked)
+    return (
+      <Dialog open={bad}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={false}>
+          <DialogTitle>Your GitHub key stopped working</DialogTitle>
+          <DialogDescription>
+            Keys expire after a while. Sign in through the GitHub CLI instead, and there’s no key to renew. Your changes are safe on this device and will be saved once you do.
+          </DialogDescription>
+          <ConnectorHelp />
+          <Button variant="ghost" className="w-fit" onClick={() => setUseKey(true)}>
+            Make a new key instead
+          </Button>
+        </DialogContent>
+      </Dialog>
+    )
   return (
     <Dialog open={bad}>
-      <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
-        {useKey ? (
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={false}>
+        {isConnector(token) ? (
           <>
             <DialogTitle>Sign in with a GitHub key</DialogTitle>
             <DialogDescription>Make a key and paste it below. Your changes are safe on this device and will be saved once you do.</DialogDescription>
@@ -195,7 +214,7 @@ function BadKeyDialog() {
             location.reload()
           }}
         />
-        {useKey && (
+        {useKey && !blocked && (
           <Button variant="ghost" className="w-fit" onClick={() => setUseKey(false)}>
             Back to the GitHub CLI
           </Button>

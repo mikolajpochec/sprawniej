@@ -1,6 +1,7 @@
 /**
  * Where a join link lands. One step per screen, for people who have never used GitHub:
- * welcome → GitHub account → GitHub key → (we accept the invitation for you) → that's you.
+ * welcome → GitHub account → sign in through the GitHub CLI (or with a key where it can't be used) → (we accept the
+ * invitation for you) → that's you.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Redirect, useLocation } from 'wouter'
@@ -13,6 +14,8 @@ import { Button } from '@/ui/button'
 import { rememberAfterConnect } from './afterConnect'
 import { ConnectorHelp } from './ConnectorHelp'
 import { KeyStep } from './KeyStep'
+import { KeyInstead, WhyKey } from './SignInWays'
+import { connectorBlocked } from './signInWay'
 import { Problem, Step } from './Step'
 import { linkIsForSomeoneElse, readJoinLink } from './joinLink'
 import { nameFromRepo } from './repoNames'
@@ -31,6 +34,13 @@ export function JoinWizard() {
   const { signOut: switchAccount, dialog: signOutDialog } = useSignOut(location.hash)
 
   const name = link?.ws ?? (link ? nameFromRepo(link.repo.repo) : 'your team')
+  const [blocked] = useState(() => connectorBlocked())
+  /** the usual way to sign in; the connector opens Sprawniej in a new tab, which comes back to this link */
+  const signInStep = () => {
+    if (blocked) return setStage('key')
+    rememberAfterConnect(location.hash.slice(1))
+    setStage('connector')
+  }
   const signedIn = !!session.token && !!session.user
 
   useEffect(() => {
@@ -85,7 +95,7 @@ export function JoinWizard() {
             {link.by ? <>@{link.by} invited you to </> : <>You're invited to </>}
             Sprawniej, where the team keeps track of work: tasks, bugs and ideas, in one place.
           </p>
-          <p className="mt-3 text-muted-foreground">Getting in takes about three minutes. We'll walk you through it.</p>
+          <p className="mt-3 text-muted-foreground">Getting in takes a few minutes. We'll walk you through it.</p>
         </Step>
       )
     case 'account':
@@ -96,7 +106,7 @@ export function JoinWizard() {
           title="Do you have a GitHub account?"
           footer={
             <>
-              <Button size="lg" onClick={() => setStage('key')}>
+              <Button size="lg" onClick={signInStep}>
                 Yes, I have one
               </Button>
               <Button size="lg" variant="outline" onClick={() => setStage('signup')}>
@@ -119,7 +129,7 @@ export function JoinWizard() {
           title="Create a GitHub account"
           footer={
             <>
-              <Button size="lg" onClick={() => setStage('key')}>
+              <Button size="lg" onClick={signInStep}>
                 I've created it
               </Button>
               <Button variant="ghost" onClick={() => setStage('account')}>
@@ -139,35 +149,35 @@ export function JoinWizard() {
       )
     case 'key':
       return (
-        <Step step={3} of={4} title="Make your GitHub key" wide footer={<Button variant="ghost" onClick={() => setStage('account')}>Back</Button>}>
+        <Step
+          step={3}
+          of={4}
+          title="Sign in with a GitHub key"
+          wide
+          footer={
+            <>
+              {!blocked && <Button onClick={signInStep}>Use the GitHub CLI instead</Button>}
+              <Button variant="ghost" onClick={() => setStage('account')}>
+                Back
+              </Button>
+            </>
+          }
+        >
+          <WhyKey blocked={blocked} />
           <KeyStep
             onDone={(token, me) => {
               session.signIn(token, me)
               setStage('joining')
             }}
           />
-          <p className="mt-6 text-sm text-muted-foreground">
-            Use the GitHub CLI?{' '}
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-foreground"
-              onClick={() => {
-                // once connected, Sprawniej comes back to this link
-                rememberAfterConnect(location.hash.slice(1))
-                setStage('connector')
-              }}
-            >
-              Sign in with it
-            </button>
-            , with no key to make.
-          </p>
         </Step>
       )
     case 'connector':
       return (
-        <Step step={3} of={4} title="Sign in with the GitHub CLI" footer={<Button variant="ghost" onClick={() => setStage('key')}>Back</Button>}>
+        <Step step={3} of={4} title="Sign in with GitHub" wide footer={<Button variant="ghost" onClick={() => setStage('account')}>Back</Button>}>
           <ConnectorHelp />
           <p className="mt-4 text-sm text-muted-foreground">Once your browser is connected, Sprawniej brings you back here to join {name}.</p>
+          <KeyInstead onPick={() => setStage('key')} />
         </Step>
       )
     case 'joining':

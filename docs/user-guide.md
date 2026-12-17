@@ -9,19 +9,25 @@ You need two things, and the join link walks you through both:
 
 1. **A GitHub account.** GitHub is where Sprawniej keeps the team's work. If you don't have an account, the join
    link helps you make one (it's free).
-2. **A GitHub key.** It's like a password that lets Sprawniej save your work for you. The join link opens GitHub
-   with everything filled in. You just scroll down, press the green **Generate token** button, and copy the key
-   back into Sprawniej.
+2. **The GitHub CLI on your computer.** It's GitHub's own app for your computer, and Sprawniej signs in through
+   it, so nothing secret is kept in your browser. You set it up once, in a terminal (Terminal on a Mac,
+   PowerShell on Windows). The steps are:
+   1. Install it from [cli.github.com](https://cli.github.com) and sign in with `gh auth login`.
+   2. Add Sprawniej to it with `gh extension install mikolajpochec/gh-sprawniej`.
+   3. Run `gh sprawniej`. The first time, on a Mac or Linux, it offers to start by itself whenever you log in to
+      your computer. Say yes, so your work is always saved. Then it opens Sprawniej to connect your browser.
 
-You only do this once per browser. The join link also accepts the GitHub invitation for you.
+Your browser may ask whether Sprawniej can reach apps on this device. Choose **Allow**. When you started from a join
+link, Sprawniej brings you back to it once your browser is connected, and accepts the GitHub invitation for you.
+While the connector is stopped you can keep working, and your changes are saved once it runs again. A browser you
+haven't used for a month connects again with a new link.
 
-**Do you use GitHub's command line tool, `gh`?** You can do without a key. On the first screen, choose **Sign in
-with it** under the main button (in the join steps, it's under the key step, and Sprawniej brings you back to join
-your team once your browser is connected). It shows two commands. They start a small connector on your computer, and
-Sprawniej opens and saves your workspaces through it, as the account `gh` is signed in to. Your browser may ask
-whether Sprawniej can reach apps on this device, so choose **Allow**. While the connector is stopped, you can keep
-working, and your changes are saved once it runs again. A browser you haven't used for a month connects again with a
-new link. It works in Chrome, Edge and Firefox, but not in Safari or on a phone.
+**Can't install apps on this computer, or using a phone or Safari?** The GitHub CLI works in Chrome, Edge and
+Firefox on a computer. Elsewhere, choose **Sign in with a GitHub key** below the steps. A key is like a password
+that lets Sprawniej save your work. Sprawniej opens GitHub with everything filled in, you press the green
+**Generate token** button and copy the key back. It is the less safe way (anyone who gets it from the browser can
+use your GitHub account), and Sprawniej will stop accepting keys in a future version. If you signed in with a key,
+**Settings** shows how to switch to the GitHub CLI.
 
 The first time you open your team's issues, four short tips show you around. You can see them again from the
 **Help** page (**Show the tour again**).
@@ -351,11 +357,12 @@ so only your teammates can see it. Pictures can be up to 10 MB.
 
 ## Something went wrong?
 
-- **"Your GitHub key stopped working"**: keys can expire. Make a new one (the app shows a button that opens the
-  right GitHub page) and paste it in.
-- **"Connector is off"** or **"Connect to GitHub again"** (when you signed in with `gh`): run `gh sprawniej` in a
-  terminal. If Sprawniej says this browser isn't connected, press Enter in that terminal for a new link.
+- **"Your GitHub key stopped working"**: keys can expire. The app shows how to sign in through the GitHub CLI
+  instead, so there's no key to renew. You can also make a new key and paste it in.
+- **"Connector is off"**, **"Not connected"** or **"Connect to GitHub again"** (when you signed in through the
+  GitHub CLI): run `gh sprawniej` in a terminal. If Sprawniej says this browser isn't connected, run it again for a
+  new link (or press Enter in the terminal where it runs).
 - **"You don't have access to this workspace"**: ask the person who invited you to invite you again, then accept the
   invitation on GitHub.
 - **Using a shared computer?** Open the menu under your name at the bottom left, choose **Sign out**, and confirm on
-  the page that opens. It removes your key and the workspace from that browser.
+  the page that opens. It removes the workspace from that browser, and your key if you signed in with one.

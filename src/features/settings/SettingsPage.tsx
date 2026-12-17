@@ -17,6 +17,9 @@ import { renameMe, renameWorkspace, setAutoArchive, setMyAvatar } from '@/data/a
 import { AUTO_ARCHIVE_MONTHS, isGuest, type Person } from '@/model/schema'
 import { useData } from '@/data/store'
 import { inviteMessage, joinLink } from '@/features/onboarding/joinLink'
+import { ConnectorHelp } from '@/features/onboarding/ConnectorHelp'
+import { KeyWarning } from '@/features/onboarding/KeyStep'
+import { connectorBlocked } from '@/features/onboarding/signInWay'
 import { Problem } from '@/features/onboarding/Step'
 import { getRepo, GitHubError, invite, listSentInvitations, plainError, repoKey, type SentInvitation } from '@/github/api'
 import { isConnector } from '@/github/connector'
@@ -381,9 +384,33 @@ function Account() {
           and disconnects it (when the connector runs).
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+        <>
+          <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+          <SwitchToCli />
+        </>
       )}
       {dialog}
+    </div>
+  )
+}
+
+/** signed in with a key: the safer way, and how to move to it (connecting replaces the key here) */
+function SwitchToCli() {
+  const [open, setOpen] = useState(false)
+  const [blocked] = useState(() => connectorBlocked())
+  return (
+    <div className="flex flex-col gap-3">
+      <KeyWarning />
+      {!blocked &&
+        (open ? (
+          <div className="rounded-lg border p-4">
+            <ConnectorHelp />
+          </div>
+        ) : (
+          <Button variant="outline" className="w-fit" onClick={() => setOpen(true)}>
+            Switch to the GitHub CLI
+          </Button>
+        ))}
     </div>
   )
 }

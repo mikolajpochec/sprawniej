@@ -9,6 +9,7 @@ import { checkKey, isBadKey, isOffline, MAKE_KEY_URL, plainError, toPerson } fro
 import type { Person } from '@/model/schema'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
+import { Warning } from '@/components/Warning'
 import { Problem } from './Step'
 
 function Picture({ n, caption, children }: { n: number; caption: ReactNode; children: ReactNode }) {
@@ -49,6 +50,16 @@ export function KeyPictures() {
         </span>
       </Picture>
     </div>
+  )
+}
+
+/** a key is the older way to sign in, kept for where the GitHub CLI can't be used */
+export function KeyWarning({ className }: { className?: string }) {
+  return (
+    <Warning title="A GitHub key is the less safe way to sign in" className={className}>
+      Anyone who gets the key from this browser can open and change everything your GitHub account can. Sprawniej will stop accepting keys in a future version, so sign in
+      through the GitHub CLI when you can.
+    </Warning>
   )
 }
 
@@ -94,6 +105,7 @@ export function KeyStep({ onDone, intro }: { onDone: (token: string, me: Person)
 
   return (
     <div className="flex flex-col gap-5">
+      <KeyWarning />
       {intro ?? (
         <p>
           A GitHub key lets Sprawniej save your work to GitHub for you. You make it once, on GitHub, and paste it here. It stays in this browser.
