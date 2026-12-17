@@ -15,6 +15,7 @@ Read before changing things:
 - [docs/user-guide.md](docs/user-guide.md): the guide for teammates (also the in-app Help page)
 - [docs/gh-connector.md](docs/gh-connector.md): how the GitHub CLI connector works, what it lets through and why
 - [docs/connector-setup.md](docs/connector-setup.md): setting the connector up, for teammates (linked from the app)
+- [docs/connector-for-agents.md](docs/connector-for-agents.md): signing in through the connector in an automated browser
 
 ## Golden rules
 - **No Save buttons, ever.** Every change saves by itself. If something seems to need one, it needs auto-save instead.
@@ -87,18 +88,13 @@ Title line only, plain words. No AI attribution trailers.
   in a scratch folder, `chromium.launchPersistentContext('<scratch>/profile', { channel: 'chrome', headless: true,
   serviceWorkers: 'block' })` against `bunx vite preview --port 5299` of a fresh `bun run build`. Blocking the
   service worker stops the PWA cache from serving an older build.
-- Browser checks sign in **through the connector**, as people do. Run this checkout's connector on a port of its own
-  with throwaway settings, never the user's own (port 47615, `~/.config/sprawniej-connector`), and always with
-  `--no-open`, so it never opens the user's browser:
-  `XDG_CONFIG_HOME=<scratch>/cfg bun connector/gh-sprawniej/main.ts --no-open --port 47617 --app http://localhost:5299/`.
-  It starts in the background and prints a link. A built app talks only to port 47615, so the test browser sends
-  `http://127.0.0.1:47615/*` on to the test port (`context.route`, keeping `Host` and `Content-Length`), and opens the
-  link with 47615 in it. Stop it afterwards with the same `XDG_CONFIG_HOME` and `main.ts stop --port 47617`.
+- Browser checks sign in **through the connector**, as people do: this checkout's connector on a port of its own,
+  with throwaway settings and `--no-open`, never the user's own (port 47615, `~/.config/sprawniej-connector`).
+  Follow [docs/connector-for-agents.md](docs/connector-for-agents.md) step by step.
 - A GitHub key is still the fallback (phones, Safari). When a change touches signing in, check it with a key too.
 - Two people at once: two origins (ports 5298 and 5297) have separate storage. Two tabs on the same origin share
-  one leader (docs/architecture.md, "Several tabs"); test both. Each person gets a connector of their own (its own
-  port, `--app` and `XDG_CONFIG_HOME`). A link connects the account gh uses when it is made, so sign gh in to both
-  test accounts (`gh auth login` twice) and `gh auth switch` before making each link.
+  one leader (docs/architecture.md, "Several tabs"); test both. Each person gets a connector of their own
+  (docs/connector-for-agents.md, "Two people at once").
 - Sync tests use a throwaway repo, never a real team's workspace.
 - `window.sprawniej` has `data` (the store), `actions` (everything a person can do) and `sync` (`status`, `workspace()`),
   so a script can drive and check the app without clicking through every screen. Call `sync.workspace().syncNow()` to
