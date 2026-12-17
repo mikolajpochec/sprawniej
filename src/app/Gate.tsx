@@ -4,11 +4,13 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'wouter'
-import { Loader2 } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { GitHubError, isOffline, listPeople, plainError, repoKey } from '@/github/api'
+import { ConnectorNotRunning, isConnector, unpair } from '@/github/connector'
 import { introduceMe, tidyArchive, tidyInbox } from '@/data/actions'
 import { setCollaborators } from '@/data/project'
 import { useData } from '@/data/store'
+import { ConnectScreen } from '@/features/onboarding/ConnectScreen'
 import { JoinWizard } from '@/features/onboarding/JoinWizard'
 import { KeyStep } from '@/features/onboarding/KeyStep'
 import { PickWorkspace } from '@/features/onboarding/PickWorkspace'
@@ -20,7 +22,7 @@ import { useSession } from '@/session'
 import { Button } from '@/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/dialog'
 
-type Load = { state: 'loading' } | { state: 'ready' } | { state: 'failed'; message: string; noAccess?: boolean }
+type Load = { state: 'loading' } | { state: 'ready' } | { state: 'failed'; message: string; noAccess?: boolean; retry?: boolean }
 
 function OpenWorkspace({ children }: { children: ReactNode }) {
   const repo = useSession((s) => s.workspace)
@@ -34,6 +36,8 @@ function OpenWorkspace({ children }: { children: ReactNode }) {
 function Loader({ children }: { children: ReactNode }) {
   const { token, user, workspace: repo, close } = useSession()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  /** "Try again" after the connector was started */
+  const [attempt, setAttempt] = useState(0)
   const progress = useSync((s) => s.progress)
   const hasWorkspaceFile = useData((s) => !!s.workspace)
   useEffect(() => {
@@ -53,6 +57,7 @@ function Loader({ children }: { children: ReactNode }) {
       (e: unknown) => {
         if (stop) return
         if (e instanceof GitHubError && e.status === 404) setLoad({ state: 'failed', noAccess: true, message: `You don't have access to ${repoKey(repo)}, or it doesn't exist.` })
+        else if (e instanceof ConnectorNotRunning) setLoad({ state: 'failed', message: plainError(e), retry: true })
         else if (isOffline(e)) setLoad({ state: 'failed', message: 'You seem to be offline, and this workspace hasn’t been opened on this device before.' })
         else setLoad({ state: 'failed', message: plainError(e) })
       },
@@ -62,7 +67,7 @@ function Loader({ children }: { children: ReactNode }) {
       giveUp.abort()
       setWorkspace(null)
     }
-  }, [repo, token, user])
+  }, [repo, token, user, attempt])
 
   // keep your people/ file in step with your GitHub profile, and old inbox notes from piling up
   useEffect(() => {
@@ -100,7 +105,26 @@ function Loader({ children }: { children: ReactNode }) {
   }
   if (load.state === 'failed') {
     return (
-      <Step title="We couldn't open this workspace" footer={<Button onClick={close}>Choose another workspace</Button>}>
+      <Step
+        title="We couldn't open this workspace"
+        footer={
+          <>
+            {load.retry && (
+              <Button
+                onClick={() => {
+                  setLoad({ state: 'loading' })
+                  setAttempt((a) => a + 1)
+                }}
+              >
+                <RefreshCw /> Try again
+              </Button>
+            )}
+            <Button variant={load.retry ? 'ghost' : 'default'} onClick={close}>
+              Choose another workspace
+            </Button>
+          </>
+        }
+      >
         <Problem>{load.message}</Problem>
         {load.noAccess && <p className="mt-4 text-muted-foreground">If someone invited you, open the join link they sent you.</p>}
       </Step>
@@ -118,7 +142,27 @@ function Loader({ children }: { children: ReactNode }) {
 /** the key was revoked or expired: ask for a new one without leaving the page (nothing unsaved is lost) */
 function BadKeyDialog() {
   const bad = useSync((s) => s.state === 'bad-key')
-  const signIn = useSession((s) => s.signIn)
+  const why = useSync((s) => s.detail)
+  const { signIn, token } = useSession()
+  /** connected through the GitHub CLI, but they'd rather make a key now */
+  const [useKey, setUseKey] = useState(false)
+  if (isConnector(token) && !useKey)
+    return (
+      <Dialog open={bad}>
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>Connect to GitHub again</DialogTitle>
+          <DialogDescription>{why} Your changes are safe on this device and will be saved once you do.</DialogDescription>
+          <div className="flex gap-3">
+            <Button onClick={() => void workspace()?.syncNow()}>
+              <RefreshCw /> Try again
+            </Button>
+            <Button variant="ghost" onClick={() => setUseKey(true)}>
+              Use a GitHub key instead
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
   return (
     <Dialog open={bad}>
       <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
@@ -126,8 +170,10 @@ function BadKeyDialog() {
         <DialogDescription>Keys expire after a while. Make a new one and paste it below. Your changes are safe on this device and will be saved once you do.</DialogDescription>
         <KeyStep
           intro={<></>}
-          onDone={(token, me) => {
-            signIn(token, me)
+          onDone={async (t, me) => {
+            const old = token
+            signIn(t, me)
+            if (old && old !== t) await unpair(old) // a connection to the connector ends too
             workspace()?.restartOtherTabs() // they pick up the new key too
             location.reload()
           }}
@@ -141,6 +187,7 @@ export function Gate({ children }: { children: ReactNode }) {
   const [loc] = useLocation()
   const { token, user, workspace: repo } = useSession()
   if (loc.startsWith('/join/')) return <JoinWizard />
+  if (loc.startsWith('/connect/')) return <ConnectScreen />
   if (!token || !user) return <Welcome />
   if (!repo) return <PickWorkspace />
   return <OpenWorkspace>{children}</OpenWorkspace>

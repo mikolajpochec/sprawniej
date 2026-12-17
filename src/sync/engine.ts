@@ -8,6 +8,7 @@
  * Only one save or pull runs at a time (`lock`), and only one tab per workspace runs them: the leader (tabs.ts).
  * Other tabs are followers. They send each change to the leader and show the files it sends back.
  */
+import { ConnectorNotRunning, isConnector } from '@/github/connector'
 import { toast } from 'sonner'
 import { create } from 'zustand'
 import {
@@ -398,11 +399,11 @@ export class Workspace {
 
   private report(e: unknown) {
     if (isBadKey(e)) {
-      useSync.setState({ state: 'bad-key', detail: 'Your GitHub key stopped working.' })
+      useSync.setState({ state: 'bad-key', detail: isConnector(this.token) ? plainError(e) : 'Your GitHub key stopped working.' })
       return
     }
     if (isOffline(e)) {
-      useSync.setState({ state: 'offline', pending: this.pending.size, detail: undefined })
+      useSync.setState({ state: 'offline', pending: this.pending.size, detail: e instanceof ConnectorNotRunning ? plainError(e) : undefined })
       // the 'online' event wakes us up; a request that failed while the browser thinks it's online (a hiccup) won't
       // get one, so changes still waiting are tried again on their own, even in a hidden tab
       if (navigator.onLine && this.pending.size) {

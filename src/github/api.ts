@@ -1,7 +1,10 @@
 /**
  * Everything Sprawniej asks GitHub, in one place. GitHub's REST and GraphQL APIs allow calls from a web page,
- * so there is no proxy. Error messages are written for people, because some of them reach the screen.
+ * so there is no proxy (except the optional connector on your own computer, src/github/connector.ts). Error messages
+ * are written for people, because some of them reach the screen.
  */
+
+import { CONNECTOR_HEADER, ConnectorNotRunning, readConnectorKey, viaConnector, type ConnectorRefusal } from './connector'
 
 const API = 'https://api.github.com'
 const VERSION = '2022-11-28'
@@ -10,6 +13,8 @@ export class GitHubError extends Error {
   status: number
   /** GitHub asked us to wait: don't call again before this time (ms since 1970) */
   retryAt?: number
+  /** the connector on this computer said no, and why */
+  connector?: ConnectorRefusal
   constructor(status: number, message: string, retryAt?: number) {
     super(message)
     this.name = 'GitHubError'
@@ -44,7 +49,11 @@ const REQUEST_TIMEOUT = 60_000
 /** any GitHub problem, in words a teammate understands */
 export function plainError(e: unknown): string {
   if ((e as Error)?.name === 'TimeoutError') return 'GitHub is taking too long to answer. Try again in a moment.'
+  if (e instanceof ConnectorNotRunning) return 'The Sprawniej connector isn’t running on this computer. Run “gh sprawniej” in a terminal, then try again.'
   if (isOffline(e)) return 'You seem to be offline. Connect to the internet and try again.'
+  if (e instanceof GitHubError && e.connector === 'gh-signed-out') return 'The GitHub CLI is signed out. Run “gh auth login” in a terminal, then try again.'
+  if (e instanceof GitHubError && e.connector === 'not-paired') return 'This browser isn’t connected any more. Run “gh sprawniej” in a terminal and press Enter there to connect it again.'
+  if (e instanceof GitHubError && e.connector === 'refused') return 'The Sprawniej connector on this computer doesn’t allow this. If Sprawniej was updated, update the connector too with “gh extension upgrade sprawniej”, then start it again.'
   if (isBadKey(e)) return 'Your GitHub key doesn’t work any more. Make a new one and sign in again.'
   if (e instanceof GitHubError && e.retryAt) return 'GitHub asks us to wait a little. Try again in a minute.'
   if (e instanceof GitHubError && e.status >= 500) return 'GitHub is having trouble right now. Try again in a few minutes.'
@@ -59,16 +68,19 @@ interface ReqOpts {
 
 export async function request<T>(token: string, method: string, path: string, opts: ReqOpts = {}): Promise<{ data: T; res: Response }> {
   const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': VERSION, ...opts.headers }
-  if (token) headers.Authorization = `Bearer ${token}`
+  const via = readConnectorKey(token)
+  if (token && !via) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   // no-store: the browser cache would otherwise serve a ref up to 60 s old and hide teammates' changes
-  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
+  const init = {
     method,
     headers,
-    cache: 'no-store',
+    cache: 'no-store' as const,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-  })
+  }
+  // the connector signs and checks; only answers it signed get past this
+  const res = via ? await viaConnector(via, method, `/github${path}`, init) : await fetch(path.startsWith('http') ? path : `${API}${path}`, init)
   if (res.status === 304) return { data: undefined as T, res }
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
@@ -77,6 +89,14 @@ export async function request<T>(token: string, method: string, path: string, op
       if (j.message) msg = j.message
     } catch {
       /* no body */
+    }
+    const refusal = via ? (res.headers.get(CONNECTOR_HEADER) as ConnectorRefusal | null) : null
+    // the connector runs but GitHub can't be reached, the same as a failed fetch
+    if (refusal === 'unreachable') throw new TypeError(msg)
+    if (refusal) {
+      const e = new GitHubError(res.status, msg)
+      e.connector = refusal
+      throw e
     }
     if (res.status === 401) msg = 'GitHub doesn’t accept this key anymore.'
     const retryAt = retryAtFrom(res.status, res.headers, msg)

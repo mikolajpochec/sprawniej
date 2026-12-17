@@ -68,6 +68,11 @@ export function KeyStep({ onDone, intro }: { onDone: (token: string, me: Person)
     const k = value.trim()
     setProblem(undefined)
     if (!k) return
+    // only the connector's own link makes these: typed in, it would send requests to whatever runs on that port
+    if (/^connector:/i.test(k)) {
+      setProblem('This isn’t a GitHub key. To sign in with the GitHub CLI, run “gh sprawniej” in a terminal instead.')
+      return
+    }
     if (k.startsWith('github_pat_')) {
       setProblem('This is a “fine-grained” key. Sprawniej needs a classic one: press “Open GitHub” above, it opens the right page.')
       return

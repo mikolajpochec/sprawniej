@@ -15,6 +15,13 @@ You need two things, and the join link walks you through both:
 
 You only do this once per browser. The join link also accepts the GitHub invitation for you.
 
+**Do you use GitHub's command line tool, `gh`?** You can do without a key. On the first screen, choose **Sign in
+with it** under the main button. It shows two commands. They start a small connector on your computer, and
+Sprawniej opens and saves your workspaces through it, as the account `gh` is signed in to. Your browser may ask
+whether Sprawniej can reach apps on this device, so choose **Allow**. While the connector is stopped, you can keep
+working, and your changes are saved once it runs again. A browser you haven't used for a month connects again with a
+new link. It works in Chrome, Edge and Firefox, but not in Safari or on a phone.
+
 The first time you open your team's issues, four short tips show you around. You can see them again from the
 **Help** page (**Show the tour again**).
 
@@ -345,6 +352,8 @@ so only your teammates can see it. Pictures can be up to 10 MB.
 
 - **"Your GitHub key stopped working"**: keys can expire. Make a new one (the app shows a button that opens the
   right GitHub page) and paste it in.
+- **"Connector is off"** or **"Connect to GitHub again"** (when you signed in with `gh`): run `gh sprawniej` in a
+  terminal. If it says this browser isn't connected, press Enter there for a new link.
 - **"You don't have access to this workspace"**: ask the person who invited you to invite you again, then accept the
   invitation on GitHub.
 - **Using a shared computer?** Open the menu under your name at the bottom left, choose **Sign out**, and confirm on

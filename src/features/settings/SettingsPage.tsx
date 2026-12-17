@@ -19,6 +19,7 @@ import { useData } from '@/data/store'
 import { inviteMessage, joinLink } from '@/features/onboarding/joinLink'
 import { Problem } from '@/features/onboarding/Step'
 import { getRepo, GitHubError, invite, listSentInvitations, plainError, repoKey, type SentInvitation } from '@/github/api'
+import { isConnector } from '@/github/connector'
 import { useSession } from '@/session'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
@@ -341,6 +342,7 @@ function MyPicture({ me }: { me: Person }) {
 
 function Account() {
   const user = useSession((s) => s.user)
+  const viaCli = useSession((s) => isConnector(s.token))
   const mine = useData((s) => (user ? s.people[user.login] : undefined))
   const { signOut, busy, dialog } = useSignOut()
   const me = mine ?? user
@@ -373,7 +375,14 @@ function Account() {
           {busy ? <Loader2 className="animate-spin" /> : <LogOut />} Sign out
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+      {viaCli ? (
+        <p className="text-sm text-muted-foreground">
+          You’re signed in through the GitHub CLI on this computer, with no key kept in this browser. Sprawniej saves while “gh sprawniej” runs. Signing out disconnects this browser and
+          removes the workspace copy from it.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">Signing out removes your GitHub key and the workspace copy from this browser. Do it on shared computers.</p>
+      )}
       {dialog}
     </div>
   )

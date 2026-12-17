@@ -4,6 +4,10 @@
  */
 const PUBLIC_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.trim()
 
+/** what installs the connector (connector/gh-sprawniej), published as its own repository because gh wants it that way */
+export const CONNECTOR_INSTALL = 'gh extension install mikolajpochec/gh-sprawniej'
+export const CONNECTOR_START = 'gh sprawniej'
+
 const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local')
 
 /** The app's public address, ending in "/". Null while running on this computer: such links wouldn't work for anyone else. */

@@ -35,6 +35,11 @@ GitHub repo (for example acme/sprawniej-data) = the workspace
   writes `people/<login>.json` the first time they open the workspace, so names and pictures work offline.
 - Anyone who can push to the repo can change anything. We don't sign files.
 
+### The GitHub CLI connector
+
+Instead of a key, a browser can use the GitHub CLI's sign-in through a small program on the same computer. It is
+described in [gh-connector.md](gh-connector.md).
+
 ### Joining a workspace (teammates)
 
 The owner invites someone by GitHub username from Settings. The app adds them as a collaborator
