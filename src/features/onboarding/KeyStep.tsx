@@ -57,7 +57,7 @@ export function KeyPictures() {
 export function KeyWarning({ className }: { className?: string }) {
   return (
     <Warning title="A GitHub key is the less safe way to sign in" className={className}>
-      Anyone who gets the key from this browser can open and change everything your GitHub account can. Sprawniej will stop accepting keys in a future version, so sign in
+      Anyone who gets the key from this browser can open and change every repository your GitHub account can. Sprawniej will stop accepting keys in a future version, so sign in
       through the GitHub CLI when you can.
     </Warning>
   )

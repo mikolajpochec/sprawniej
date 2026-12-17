@@ -8,7 +8,7 @@ export function ConnectorHelp() {
   return (
     <div className="text-sm text-muted-foreground">
       <p>
-        Sprawniej talks to GitHub through the <b className="text-foreground">GitHub CLI</b>, GitHub’s own app for your computer. Your sign-in stays there, and nothing secret is
+        Sprawniej talks to GitHub through the <b className="text-foreground">GitHub CLI</b>, GitHub’s own app for your computer. Your sign-in stays there, and no GitHub key is
         kept in this browser. You set it up once, in a terminal (Terminal on a Mac, PowerShell on Windows).
       </p>
       <ol className="mt-4 flex list-decimal flex-col gap-4 pl-5">
@@ -26,11 +26,11 @@ export function ConnectorHelp() {
         </li>
         <li>
           Start it. The first time, it offers to start by itself whenever you log in to your computer (on a Mac or Linux). Say yes, so your work is always saved. Then it opens
-          Sprawniej to connect this browser.
+          Sprawniej to connect your browser (if it asks, press Enter). If it opens a different browser, copy the link it shows into this one.
           <Command>{CONNECTOR_START}</Command>
         </li>
       </ol>
-      <p className="mt-4">Works in Chrome, Edge and Firefox. Your browser may ask whether Sprawniej can reach apps on this device. Choose Allow.</p>
+      <p className="mt-4">Use Chrome, Edge or Firefox. Your browser may ask whether Sprawniej can reach apps on this device. Choose Allow.</p>
     </div>
   )
 }

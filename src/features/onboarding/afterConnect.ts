@@ -31,3 +31,13 @@ export function takeAfterConnect(store: Storage = localStorage, now = Date.now()
     return null
   }
 }
+
+/** a join link kept for later isn't needed any more */
+export function forgetAfterConnect(store: Storage = localStorage) {
+  store.removeItem(KEY)
+}
+
+/** where to go after connecting, as a whole `#…` (the router's navigate would move the join link's details out of it) */
+export function afterConnectHash(to: string | null): string {
+  return `#${to ?? '/'}`
+}

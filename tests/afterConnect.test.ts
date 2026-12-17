@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { rememberAfterConnect, takeAfterConnect } from '@/features/onboarding/afterConnect'
+import { afterConnectHash, forgetAfterConnect, rememberAfterConnect, takeAfterConnect } from '@/features/onboarding/afterConnect'
 import { readJoinLink } from '@/features/onboarding/joinLink'
 import { restartTabsOf } from '@/sync/tabs'
 import { tokenChangedElsewhere } from '@/session'
@@ -25,6 +25,19 @@ describe('back to the join link after connecting the GitHub CLI', () => {
     const back = takeAfterConnect(s, 2000)
     expect(back).not.toBeNull()
     expect(readJoinLink(back!)).toEqual({ repo: { owner: 'acme', repo: 'w' }, ws: 'My Team & Co*', by: 'ana', for: 'ben' })
+  })
+
+  test('signing in another way, or going back, forgets it, so a later connect doesn’t land on an old join link', () => {
+    const s = memory()
+    rememberAfterConnect('/join/acme/w', s, 1000)
+    forgetAfterConnect(s)
+    expect(takeAfterConnect(s, 2000)).toBeNull()
+  })
+
+  test('the address to go to keeps the join link’s details in the part after #, where the join screen reads them', () => {
+    expect(afterConnectHash('/join/acme/w?ws=My+Team&by=ana&for=ben')).toBe('#/join/acme/w?ws=My+Team&by=ana&for=ben')
+    expect(readJoinLink(afterConnectHash('/join/acme/w?ws=My+Team&by=ana&for=ben'))?.for).toBe('ben')
+    expect(afterConnectHash(null)).toBe('#/')
   })
 
   test('only for a while', () => {

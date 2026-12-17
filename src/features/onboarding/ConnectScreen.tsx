@@ -4,16 +4,17 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight, Copy, Loader2 } from 'lucide-react'
 import { checkKey, isOffline, plainError, toPerson } from '@/github/api'
 import { ConnectorNotRunning, isConnector, pair, readConnectLink, unpair } from '@/github/connector'
 import { useSession } from '@/session'
 import { restartTabsOf } from '@/sync/tabs'
-import { takeAfterConnect } from './afterConnect'
+import { afterConnectHash, takeAfterConnect } from './afterConnect'
+import { connectorBlocked } from './signInWay'
 import { Button } from '@/ui/button'
 import { Problem, Step } from './Step'
 
-const AGAIN = 'Press Enter in the terminal where the connector runs to get a new link.'
+const AGAIN = 'Run “gh sprawniej” in a terminal for a new link.'
 
 export function ConnectScreen() {
   const [, navigate] = useLocation()
@@ -21,6 +22,9 @@ export function ConnectScreen() {
   const [link] = useState(() => readConnectLink(location.hash, import.meta.env.DEV))
   const { user, token, signIn } = useSession()
   const [busy, setBusy] = useState(false)
+  // Safari never lets the page reach the connector; the link is still good in another browser
+  const [blocked] = useState(() => connectorBlocked())
+  const [copied, setCopied] = useState(false)
   const [problem, setProblem] = useState<string | undefined>(link ? undefined : `This link isn’t complete. ${AGAIN}`)
   /** connected already, but GitHub didn't answer: the code is used up, so only the rest is tried again */
   const [key, setKey] = useState<string>()
@@ -55,7 +59,7 @@ export function ConnectScreen() {
         if (!got) return setProblem(`This link was used already, or it’s too old. ${AGAIN}`)
         if (user && user.login.toLowerCase() !== got.login.toLowerCase()) {
           void unpair(got.key)
-          return setProblem(`The GitHub CLI is signed in as @${got.login}, but here you’re @${user.login}. Sign out of Sprawniej first, or run “gh auth switch”. Then start the connector again for a new link.`)
+          return setProblem(`The GitHub CLI is signed in as @${got.login}, but here you’re @${user.login}. Sign out of Sprawniej first, or run “gh auth switch”. ${AGAIN}`)
         }
         k = got.key
         setKey(k)
@@ -65,20 +69,24 @@ export function ConnectScreen() {
       if (me.login.toLowerCase() !== (user?.login ?? me.login).toLowerCase()) {
         void unpair(k)
         setKey(undefined)
-        return setProblem(`The GitHub CLI is signed in as @${me.login}, but here you’re @${user!.login}. Sign out of Sprawniej first, or run “gh auth switch”. Then start the connector again for a new link.`)
+        return setProblem(`The GitHub CLI is signed in as @${me.login}, but here you’re @${user!.login}. Sign out of Sprawniej first, or run “gh auth switch”. ${AGAIN}`)
       }
       if (!hasRepoScope) return setProblem('The GitHub CLI isn’t allowed to open private workspaces. Run “gh auth refresh --scopes repo” in a terminal, then try again.')
       if (isConnector(token) && token !== k) void unpair(token) // this browser's earlier connection ends
       used.current = true
+      // what other tabs saved meanwhile (the workspaces they opened), so their tabs are told to start over too
+      await useSession.persist.rehydrate()
       signIn(k, toPerson(me))
       // tabs left open, also of an older version, start over with the new connection instead of saving the old one back
       restartTabsOf(useSession.getState().recent)
-      // back to the join link this started from, if it did
-      navigate(takeAfterConnect() ?? '/', { replace: true })
+      // back to the join link this started from, if it did, with everything after # (the router's navigate would move
+      // the join link's details out of it); the join screen then goes on by itself
+      history.replaceState({ connected: true }, '', afterConnectHash(takeAfterConnect()))
+      dispatchEvent(new HashChangeEvent('hashchange'))
     } catch (e) {
       setProblem(
         e instanceof ConnectorNotRunning
-          ? 'We couldn’t reach the connector. Check that it still runs in the terminal, and that this browser lets Sprawniej reach apps on this device (the icon next to the address). Safari never allows it, so use Chrome, Edge or Firefox.'
+          ? 'We couldn’t reach the connector. Run “gh sprawniej” in a terminal to start it, and check that this browser lets Sprawniej reach apps on this device (the icon next to the address).'
           : isOffline(e)
             ? 'GitHub can’t be reached right now. Try again in a moment.'
             : plainError(e),
@@ -93,9 +101,19 @@ export function ConnectScreen() {
       title="Connect this browser"
       footer={
         <>
-          <Button size="lg" disabled={!link || busy} onClick={() => void connect()}>
-            {busy && <Loader2 className="animate-spin" />} Connect <ArrowRight />
-          </Button>
+          {blocked ? (
+            <Button
+              size="lg"
+              disabled={!link}
+              onClick={() => void navigator.clipboard.writeText(location.href).then(() => setCopied(true))}
+            >
+              <Copy /> {copied ? 'Copied' : 'Copy this link'}
+            </Button>
+          ) : (
+            <Button size="lg" disabled={!link || busy} onClick={() => void connect()}>
+              {busy && <Loader2 className="animate-spin" />} Connect <ArrowRight />
+            </Button>
+          )}
           <Button
             variant="ghost"
             onClick={() => {
@@ -111,7 +129,17 @@ export function ConnectScreen() {
     >
       <p>Sprawniej will open and save your workspaces through the GitHub CLI on this computer, as the account it is signed in to.</p>
       {token && !isConnector(token) && <p className="mt-3">It takes the place of the GitHub key saved in this browser. If you don’t need that key anywhere else, delete it on GitHub.</p>}
-      <p className="mt-3 text-muted-foreground">Only press Connect right after you started “gh sprawniej” yourself. Your browser may then ask whether Sprawniej can reach apps on this device. Choose Allow.</p>
+      {blocked ? (
+        <p className="mt-3">
+          {blocked === 'safari' ? 'Safari can’t talk to the GitHub CLI.' : 'This needs a computer.'} Copy this link, open it in Chrome, Edge or Firefox on the computer
+          where you ran “gh sprawniej”, and connect there.
+        </p>
+      ) : (
+        <p className="mt-3 text-muted-foreground">
+          Only press Connect right after you ran “gh sprawniej” yourself. Your browser may then ask whether Sprawniej can reach apps on this device. Choose Allow. If
+          this isn’t the browser you use Sprawniej in, copy this page’s address into that one instead.
+        </p>
+      )}
       <Problem>{problem}</Problem>
     </Step>
   )

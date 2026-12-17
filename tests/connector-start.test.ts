@@ -160,10 +160,11 @@ describe('starting it', () => {
     const env = { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, 'cfg-svc'), GH_PATH: gh }
     const cmd = (args: string[]) => [process.execPath, '--no-env-file', '--config=/dev/null', MAIN, ...args]
     const service = Bun.spawn(cmd(['serve', '--port', port]), { cwd: root, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+    let cli: ReturnType<typeof Bun.spawn> | undefined
     try {
-      for (let i = 0; i < 100 && !existsSync(join(root, 'cfg-svc', 'sprawniej-connector', 'running.json')); i++) await Bun.sleep(50)
-      const cli = Bun.spawn(cmd(['--no-open', '--port', port]), { cwd: root, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
-      const reader = cli.stdout.getReader()
+      for (let i = 0; i < 100 && !existsSync(join(root, 'cfg-svc', 'sprawniej-connector', `running-${port}.json`)); i++) await Bun.sleep(50)
+      cli = Bun.spawn(cmd(['--no-open', '--port', port]), { cwd: root, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+      const reader = (cli.stdout as ReadableStream<Uint8Array>).getReader()
       let out = ''
       let code: string | undefined
       for (let i = 0; i < 100 && !code; i++) {
@@ -184,11 +185,75 @@ describe('starting it', () => {
       expect(exited).toBe(0)
       expect(out).toContain('connected as @ana')
     } finally {
+      cli?.kill()
       service.kill()
       await service.exited
     }
     // the service itself never shows a link: it may be written to a log others can read
     expect(await new Response(service.stdout).text()).not.toContain('#/connect/')
+  })
+
+  /** a free port, and a run of the program that keeps going */
+  const freePort = () => {
+    const free = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
+    const port = String(free.port)
+    void free.stop(true)
+    return port
+  }
+  const running = (args: string[], cfg: string) =>
+    Bun.spawn([process.execPath, '--no-env-file', '--config=/dev/null', MAIN, ...args], {
+      cwd: root,
+      env: { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, cfg), GH_PATH: gh },
+      stdout: 'pipe',
+      stderr: 'pipe',
+      stdin: 'ignore',
+    })
+  /** what it says until `until` shows up (or it ends) */
+  const readUntil = async (p: ReturnType<typeof running>, until: RegExp) => {
+    const reader = p.stdout.getReader()
+    let out = ''
+    const stop = setTimeout(() => p.kill(), 8000)
+    while (!until.test(out)) {
+      const { value, done } = await reader.read()
+      if (done) break
+      out += new TextDecoder().decode(value)
+    }
+    clearTimeout(stop)
+    reader.releaseLock()
+    return out
+  }
+
+  test('a connector on another port (a development one) doesn’t hide the one started at login', async () => {
+    const [main, dev] = [freePort(), freePort()]
+    const services: ReturnType<typeof running>[] = []
+    try {
+      // the one started at login first, then a development one
+      for (const port of [main, dev]) {
+        services.push(running(['serve', '--port', port], 'cfg-two'))
+        await readUntil(services.at(-1)!, /is running/)
+      }
+      const cli = running(['--no-open', '--port', main], 'cfg-two')
+      const out = await readUntil(cli, /#\/connect\//)
+      cli.kill()
+      await cli.exited
+      expect(out).toContain(`#/connect/${main}/`)
+    } finally {
+      for (const s of services) s.kill()
+      await Promise.all(services.map((s) => s.exited))
+    }
+  })
+
+  test('a note of a connector that ended without tidying up (its number reused since) doesn’t stop a new one from starting', async () => {
+    const port = freePort()
+    const dir = join(root, 'cfg-stale', 'sprawniej-connector')
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    // this test's own process: running, but no connector
+    for (const f of ['running.json', `running-${port}.json`]) writeFileSync(join(dir, f), JSON.stringify({ pid: process.pid, port: Number(port) }), { mode: 0o600 })
+    const cli = running(['--no-open', '--port', port], 'cfg-stale')
+    const out = await readUntil(cli, /Keep this window open|another window/)
+    cli.kill()
+    await cli.exited
+    expect(out).toContain('Keep this window open')
   })
 
   test('a second connector on the same port is told the port is taken', () => {

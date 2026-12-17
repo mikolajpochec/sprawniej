@@ -104,8 +104,11 @@ const readJson = async (res: Response) => {
   }
 }
 
-/** how long the connector has to say hello (tests shorten it) */
-export const connectorTiming = { hello: 10_000, pair: 10_000 }
+/**
+ * How long the connector has to say hello, and to answer a connect (tests shorten them). `pair` waits longer than the
+ * connector waits for gh (15 s), which may be showing a keychain question.
+ */
+export const connectorTiming = { hello: 10_000, pair: 30_000 }
 
 /** which start of the connector each pairing greeted, until something about it doesn't check out */
 const boots = new Map<string, Promise<string | Response>>()

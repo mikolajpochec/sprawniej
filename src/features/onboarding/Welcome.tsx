@@ -27,7 +27,7 @@ export function Welcome() {
         wide
         footer={
           <>
-            {!blocked && <Button onClick={() => setStage('connector')}>Use the GitHub CLI instead</Button>}
+            {!blocked && <Button variant="outline" onClick={() => setStage('connector')}>Use the GitHub CLI instead</Button>}
             <Button variant="ghost" onClick={() => setStage('hello')}>
               Back
             </Button>

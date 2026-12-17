@@ -202,9 +202,9 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
       expect([p, pass('GET', p)]).toEqual([p, null])
   })
 
-  test('who has access is only listed for a workspace; a branch can be read in an empty repository too', () => {
-    for (const p of [`${base}/assignees?per_page=100&page=1`, `${base}/invitations?per_page=100`]) expect([p, passed('GET', p)?.checks]).toEqual([p, [{ kind: 'workspace', repo: 'acme/workspace-sprawniej-web' }]])
-    expect(passed('GET', `${base}/git/ref/heads/main`)?.checks).toEqual([{ kind: 'readable', repo: 'acme/workspace-sprawniej-web' }])
+  test('invitations are only listed for a workspace; a branch and who can be assigned can be read in an empty repository too (a new workspace asks before its first save)', () => {
+    expect(passed('GET', `${base}/invitations?per_page=100`)?.checks).toEqual([{ kind: 'workspace', repo: 'acme/workspace-sprawniej-web' }])
+    for (const p of [`${base}/assignees?per_page=100&page=1`, `${base}/git/ref/heads/main`]) expect([p, passed('GET', p)?.checks]).toEqual([p, [{ kind: 'readable', repo: 'acme/workspace-sprawniej-web' }]])
   })
 
   test('a save has exactly one parent', () => {
@@ -235,10 +235,13 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
     for (const path of ['GIT~1/config', 'git~2/x', 'GITHUB~1/workflows/x.yml', '.git./config', '.git /config', '.g\u200cit/config', '.gi\ufefft/x', 'a\u200b/b', '.gitmodules', 'x/.gitattributes', '.gitignore'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
-    for (const path of ['issues/ENG-12.md', 'people/ana.json', 'git/notes.md', 'teams/ENG/team.json', 'my.git.notes'])
+    for (const path of ['teams/ENG/issues/01J.md', 'people/ana.json', 'teams/git/notes.md', 'teams/ENG/team.json', 'teams/my.git.notes', 'sprawniej.json', 'assets/0123456789abcdef01234567.png', 'inbox/ana/x.json', 'state/ana.json', 'builtin-statuses/todo.json'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' }) !== null]).toEqual([path, true])
+    // anything else at the top: GitHub, a codespace or an existing workflow may run it
+    for (const path of ['package.json', '.vscode/tasks.json', 'Makefile', 'scripts/check.sh', 'action.yml', '_config.yml', 'issues/ENG-12.md', 'Teams/x.md', 'sprawniej.json/x'])
+      expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
     // a big save (a long time offline, a change to many issues) still goes in one piece
-    const many = Array.from({ length: 5000 }, (_, i) => ({ path: `issues/ENG-${i}.md`, mode: '100644', type: 'blob', content: 'x' }))
+    const many = Array.from({ length: 5000 }, (_, i) => ({ path: `teams/ENG/issues/${i}.md`, mode: '100644', type: 'blob', content: 'x' }))
     expect(pass('POST', `${base}/git/trees`, { tree: many })).not.toBeNull()
     expect(tree({ path: 'x', mode: '040000', type: 'tree', sha: SHA })).toBeNull()
     expect(tree({ path: 'x', mode: '100755', type: 'blob', content: 'x' })).toBeNull()
@@ -247,17 +250,19 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
   })
 
   test('new workspaces are private, and nothing else about them can be chosen', () => {
-    const repo = { name: 'w', private: true, description: 'Sprawniej workspace', has_issues: false, has_wiki: false, has_projects: false, auto_init: false }
+    const repo = { name: 'workspace-sprawniej-w', private: true, description: 'Sprawniej workspace', has_issues: false, has_wiki: false, has_projects: false, auto_init: false }
     expect(passed('POST', '/user/repos', repo)?.path).toBe('/user/repos')
     expect(passed('POST', '/orgs/acme/repos', repo)?.path).toBe('/orgs/acme/repos')
     expect(pass('POST', '/user/repos', { name: 'a' })).toBeNull()
     expect(pass('POST', '/orgs/acme/repos', { ...repo, private: false })).toBeNull()
     expect(pass('POST', '/orgs/acme/repos', { ...repo, visibility: 'public' })).toBeNull()
     // names GitHub gives a meaning of its own: the organization's profile, a website, the account's own page
-    for (const name of ['.github', '.github-private', '.anything', 'acme.github.io', 'ACME.GitHub.IO', 'acme', 'ACME'])
+    // only the names Sprawniej gives (workspace-sprawniej-<letters, digits, dashes>), so none GitHub gives a meaning of
+    // its own (the organization's profile, a website, the account's own page), however GitHub reads them
+    for (const name of ['.github', '.github-private', '.anything', 'acme.github.io', 'ACME.GitHub.IO', 'acme', 'ACME', 'w', 'workspace-sprawniej-', 'workspace-sprawniej-a.github.io', 'workspace-sprawniej-a.git', 'workspace-sprawniej-a ', ' workspace-sprawniej-a', 'Workspace-Sprawniej-A', `workspace-sprawniej-${'a'.repeat(81)}`])
       expect([name, pass('POST', '/orgs/acme/repos', { ...repo, name })]).toEqual([name, null])
-    for (const name of ['.github', 'ana.github.io']) expect([name, pass('POST', '/user/repos', { ...repo, name })]).toEqual([name, null])
-    expect(passed('POST', '/orgs/acme/repos', { ...repo, name: 'acme-workspace' })).not.toBeNull()
+    for (const name of ['.github', 'ana.github.io', 'ana', 'ana.github.io.git']) expect([name, pass('POST', '/user/repos', { ...repo, name })]).toEqual([name, null])
+    expect(passed('POST', '/orgs/acme/repos', { ...repo, name: 'workspace-sprawniej-acme-studio-2' })).not.toBeNull()
   })
 
   test('access is given only as Sprawniej gives it', () => {
@@ -564,6 +569,40 @@ for (let i = 0; i < 40; i++) p.add('ana', 'o')
     expect(existsSync(join(dir, 'lock'))).toBe(false)
   })
 
+  test('programs that find the same left over lock at once take it over one at a time, without errors', async () => {
+    const worker = join(dir, '..', 'worker.ts')
+    writeFileSync(
+      worker,
+      `import { fileStore } from ${json(join(import.meta.dir, '../connector/gh-sprawniej/store.ts'))}
+import { readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const [d, at] = [process.argv[2], Number(process.argv[3])]
+const s = fileStore(d, { wait: 4000 })
+while (Date.now() < at) {}
+s.lock!(() => {
+  writeFileSync(join(d, 'inside.' + process.pid), '')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30)
+  if (readdirSync(d).some((f) => f.startsWith('inside.') && f !== 'inside.' + process.pid)) console.log('TWO INSIDE')
+  rmSync(join(d, 'inside.' + process.pid))
+})
+`,
+    )
+    const ended = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)']).stdout.toString().trim()
+    const problems: string[] = []
+    for (let t = 0; t < 25; t++) {
+      const d = join(dir, `t${t}`)
+      mkdirSync(join(d, 'lock'), { recursive: true, mode: 0o700 })
+      writeFileSync(join(d, 'lock', 'owner'), `${ended} gone`)
+      const at = Date.now() + 300
+      const ps = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, worker, d, String(at)], { stdout: 'pipe', stderr: 'pipe' }))
+      for (const p of ps) {
+        const out = (await new Response(p.stdout).text()) + (await new Response(p.stderr).text())
+        if ((await p.exited) !== 0 || out.trim()) problems.push(out.trim() || 'failed')
+      }
+    }
+    expect(problems).toEqual([])
+  }, 60_000)
+
   test('a program lets go only of its own lock', () => {
     const store = fileStore(dir)
     store.lock!(() => {
@@ -642,6 +681,8 @@ const world = {
   heads: new Map<string, string>(),
   /** a commit's top folder, as GitHub lists it (default: one entry, named by `dirty`) */
   tops: new Map<string, { path: string; type: string; mode: string; sha: string }[]>(),
+  /** a commit's parent (default: none) */
+  parents: new Map<string, string>(),
 }
 
 /** what GitHub says when the connector checks a request first */
@@ -653,7 +694,7 @@ function checks(req: Request): Response | undefined {
   if ((m = /^\/repos\/([^/]+\/[^/]+)\/contents\/sprawniej\.json$/.exec(p))) return world.notWorkspace.has(m[1]) || world.empty.has(m[1]) ? no() : Response.json({ type: 'file' })
   if ((m = /^\/repos\/([^/]+\/[^/]+)\/commits$/.exec(p))) return world.empty.has(m[1]) ? no(409) : Response.json([{ sha: SHA }])
   // a commit's tree has the commit's own sha here, so a "dirty" commit has a dirty tree
-  if ((m = /\/git\/commits\/([0-9a-f]{40})$/.exec(p))) return Response.json({ sha: m[1], tree: { sha: m[1] }, parents: [] })
+  if ((m = /\/git\/commits\/([0-9a-f]{40})$/.exec(p))) return Response.json({ sha: m[1], tree: { sha: m[1] }, parents: world.parents.has(m[1]) ? [{ sha: world.parents.get(m[1]) }] : [] })
   if ((m = /^\/repos\/([^/]+\/[^/]+)\/git\/ref\/heads\/.+$/.exec(p)) && world.heads.has(m[1])) return Response.json({ object: { sha: world.heads.get(m[1]) } })
   if ((m = /\/git\/trees\/([0-9a-f]{40})$/.exec(p)))
     return Response.json({ tree: world.tops.get(m[1]) ?? [{ path: world.dirty.get(m[1]) ?? 'sprawniej.json', type: 'tree', mode: '040000', sha: m[1] }], truncated: world.truncated.has(m[1]) })
@@ -670,6 +711,7 @@ beforeEach(() => {
   world.truncated.clear()
   world.heads.clear()
   world.tops.clear()
+  world.parents.clear()
   answer = () => Response.json({ login: 'ana', id: 1, name: 'Ana', avatar_url: 'x' }, { headers: { ETag: 'W/"1"', 'X-OAuth-Scopes': 'repo, read:org', 'Set-Cookie': 'a=b' } })
   github = Bun.serve({
     hostname: '127.0.0.1',
@@ -689,10 +731,14 @@ beforeEach(() => {
     },
   }
   local = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (req) => handler(req) })
-  restart = () => (handler = connector({ port: local.port!, origins: [APP], pairings, gh, upstream: `http://127.0.0.1:${github.port}`, onPair: (login) => paired.push(login) }))
+  restart = () => {
+    handler = connector({ port: local.port!, origins: [APP], pairings, gh, upstream: `http://127.0.0.1:${github.port}`, onPair: (login) => paired.push(login) })
+    // it has the port now (main.ts says so once listening works)
+    handler.started()
+  }
   restart()
 })
-let handler: (req: Request) => Promise<Response>
+let handler: ReturnType<typeof connector>
 /** the connector stops and starts again, as after Ctrl+C and `gh sprawniej` */
 let restart: () => void
 afterEach(() => {
@@ -877,6 +923,27 @@ describe('connector', () => {
     expect(seen).toHaveLength(1)
   })
 
+  test('a request seen long ago still works only once, also after the computer’s clock was set back', async () => {
+    const secret = ana()
+    const boot = await bootOf(secret)
+    const first = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
+    expect((await sealedTo(first.body.slice(), first.header)).status).toBe(200)
+    const [now, tick] = [Date.now, performance.now.bind(performance)]
+    try {
+      // minutes later, by both clocks: another request lets the connector tidy up what it noted
+      Date.now = () => now() + 5 * WINDOW
+      performance.now = () => tick() + 5 * WINDOW
+      expect((await call('/github/user', { secret, boot })).res.status).toBe(200)
+      // then the clock is set back to when the first was sealed, and someone sends it again
+      Date.now = () => now()
+      expect(refusedAs(await sealedTo(first.body.slice(), first.header))).toBe('hello')
+    } finally {
+      Date.now = now
+      performance.now = tick
+    }
+    expect(seen).toHaveLength(2)
+  })
+
   test('after a restart, requests sealed for the last start are refused', async () => {
     const secret = ana()
     const boot = await bootOf(secret)
@@ -959,12 +1026,13 @@ describe('connector', () => {
       { path: '.github', type: 'tree', mode: '040000', sha: 'b'.repeat(40) },
       { path: '.gitignore', type: 'blob', mode: '100644', sha: 'c'.repeat(40) },
     ]
-    const data = { path: 'issues', type: 'tree', mode: '040000', sha: 'd'.repeat(40) }
+    const data = { path: 'teams', type: 'tree', mode: '040000', sha: 'd'.repeat(40) }
     world.heads.set('acme/workspace-sprawniej-web', now)
     world.tops.set(now, [...own, { ...data, sha: 'e'.repeat(40) }])
     world.tops.set(same, [...own, data])
     world.tops.set(changed, [{ ...own[0], sha: 'f'.repeat(40) }, own[1], data])
     world.tops.set(added, [...own, data, { path: '.devcontainer', type: 'tree', mode: '040000', sha: 'f'.repeat(40) }])
+    for (const sha of [same, changed, added]) world.parents.set(sha, now)
     const move = (sha: string) => call(`/github${base}/git/refs/heads/main`, { method: 'PATCH', body: json({ sha, force: false }), secret })
     expect((await move(same)).res.status).toBe(200)
     for (const sha of [changed, added]) {
@@ -974,6 +1042,45 @@ describe('connector', () => {
       expect(refusedAs(res)).toBe('not-clean')
     }
     expect(writes()).toHaveLength(1)
+  })
+
+  test('only Sprawniej’s own files change at the top of a workspace; anything else there stays as it is', async () => {
+    const secret = ana()
+    const [now, readme, pkg, tasks] = ['1', '2', '3', '4'].map((c) => c.repeat(40))
+    const ours = { path: 'teams', type: 'tree', mode: '040000', sha: 'd'.repeat(40) }
+    const kept = { path: 'README.md', type: 'blob', mode: '100644', sha: 'a'.repeat(40) }
+    world.heads.set('acme/workspace-sprawniej-web', now)
+    world.tops.set(now, [kept, ours])
+    world.tops.set(readme, [kept, { ...ours, sha: 'e'.repeat(40) }])
+    // files a workflow or a codespace may run: package.json scripts, editor tasks
+    world.tops.set(pkg, [kept, ours, { path: 'package.json', type: 'blob', mode: '100644', sha: 'f'.repeat(40) }])
+    world.tops.set(tasks, [kept, ours, { path: '.vscode', type: 'tree', mode: '040000', sha: 'f'.repeat(40) }])
+    for (const sha of [readme, pkg, tasks]) world.parents.set(sha, now)
+    const move = (sha: string) => call(`/github${base}/git/refs/heads/main`, { method: 'PATCH', body: json({ sha, force: false }), secret })
+    expect((await move(readme)).res.status).toBe(200)
+    for (const sha of [pkg, tasks]) expect([sha, refusedAs((await move(sha)).res)]).toEqual([sha, 'not-clean'])
+    expect(writes()).toHaveLength(1)
+  })
+
+  test('a save made before someone changed GitHub’s own files is told it is behind, not refused for good', async () => {
+    const secret = ana()
+    const [before, now, save] = ['1', '2', '3'].map((c) => c.repeat(40))
+    const gitignore = { path: '.gitignore', type: 'blob', mode: '100644', sha: 'a'.repeat(40) }
+    world.heads.set('acme/workspace-sprawniej-web', now)
+    world.tops.set(now, [{ ...gitignore, sha: 'b'.repeat(40) }])
+    world.tops.set(save, [gitignore])
+    world.parents.set(save, before)
+    const { res, sealed } = await call(`/github${base}/git/refs/heads/main`, { method: 'PATCH', body: json({ sha: save, force: false }), secret })
+    expect(sealed).toBe(true)
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as { message: string }).message).toMatch(/fast forward/)
+    expect(writes()).toHaveLength(0)
+  })
+
+  test('a connector that never gets the port leaves the link of the one that runs alone', () => {
+    const code = pairings.newCode('ana')
+    connector({ port: local.port!, origins: [APP], pairings, gh: {} as Gh })
+    expect(pairings.codeState(code)).toBe('waiting')
   })
 
   test('a link made before the connector started again doesn’t work', async () => {
@@ -1201,11 +1308,11 @@ describe('in the browser', () => {
     const w = { owner: 'ana', repo: 'w' }
     const calls: [string, Promise<unknown>][] = Object.entries({
       checkKey: api.checkKey(key), getUser: api.getUser(key, 'ben'), getUserOdd: api.getUser(key, 'žaba'), getRepo: api.getRepo(key, r), listMyRepos: api.listMyRepos(key),
-      listMyOrgs: api.listMyOrgs(key), createRepo: api.createRepo(key, 'ana', 'ana', 'w'), createOrgRepo: api.createRepo(key, 'acme', 'ana', 'w'), listPeople: api.listPeople(key, r),
+      listMyOrgs: api.listMyOrgs(key), createRepo: api.createRepo(key, 'ana', 'ana', 'workspace-sprawniej-w'), createOrgRepo: api.createRepo(key, 'acme', 'ana', 'workspace-sprawniej-w'), listPeople: api.listPeople(key, r),
       invite: api.invite(key, r, 'ben'), listSentInvitations: api.listSentInvitations(key, r), listMyInvitations: api.listMyInvitations(key), acceptInvitation: api.acceptInvitation(key, r),
       getHead: api.getHead(key, r, 'feat/x', 'W/"1"'), getCommit: api.getCommit(key, r, SHA), getFiles: api.getFiles(key, r, TREE), compare: api.compare(key, r, SHA, TREE),
       getBlobs: api.getBlobs(key, r, [SHA]), fileHistory: api.fileHistory(key, r, 'teams/ENG/team.json'),
-      createTree: api.createTree(key, r, TREE, [{ path: 'a.json', content: '{}' }, { path: 'assets/a.png', content: 'base64:AA==' }, { path: 'b.json', content: null }, { path: 'big.json', content: 'x'.repeat(300_000) }]),
+      createTree: api.createTree(key, r, TREE, [{ path: 'people/a.json', content: '{}' }, { path: 'assets/a.png', content: 'base64:AA==' }, { path: 'labels/b.json', content: null }, { path: 'teams/ENG/issues/big.md', content: 'x'.repeat(300_000) }]),
       createCommit: api.createCommit(key, r, 'm', TREE, [SHA], author), moveBranch: api.moveBranch(key, r, 'feat/x', SHA), createFirstFile: api.createFirstFile(key, w, 'sprawniej.json', '{}', 'm', author),
     })
     const failed = (await Promise.all(calls.map(([name, p]) => p.then(() => null, (e: unknown) => `${name}: ${(e as Error).message}`)))).filter(Boolean)

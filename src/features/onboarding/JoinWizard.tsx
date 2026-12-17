@@ -7,11 +7,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Redirect, useLocation } from 'wouter'
 import { ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { acceptInvitation, getRepo, GitHubError, plainError, SIGN_UP_URL } from '@/github/api'
+import { isConnector } from '@/github/connector'
 import { PersonAvatar } from '@/components/Avatar'
 import { useSession } from '@/session'
 import { useSignOut } from '@/components/SignOut'
 import { Button } from '@/ui/button'
-import { rememberAfterConnect } from './afterConnect'
+import { forgetAfterConnect, rememberAfterConnect } from './afterConnect'
 import { ConnectorHelp } from './ConnectorHelp'
 import { KeyStep } from './KeyStep'
 import { KeyInstead, WhyKey } from './SignInWays'
@@ -26,7 +27,8 @@ export function JoinWizard() {
   const [, navigate] = useLocation()
   const link = useMemo(() => readJoinLink(location.hash), [])
   const session = useSession()
-  const [stage, setStage] = useState<Stage>('welcome')
+  // just connected the GitHub CLI from this link: joining goes on by itself
+  const [stage, setStage] = useState<Stage>(() => ((history.state as { connected?: boolean } | null)?.connected && session.token ? 'joining' : 'welcome'))
   const [problem, setProblem] = useState<string>()
   const [attempt, setAttempt] = useState(0)
 
@@ -156,7 +158,7 @@ export function JoinWizard() {
           wide
           footer={
             <>
-              {!blocked && <Button onClick={signInStep}>Use the GitHub CLI instead</Button>}
+              {!blocked && <Button variant="outline" onClick={signInStep}>Use the GitHub CLI instead</Button>}
               <Button variant="ghost" onClick={() => setStage('account')}>
                 Back
               </Button>
@@ -166,6 +168,7 @@ export function JoinWizard() {
           <WhyKey blocked={blocked} />
           <KeyStep
             onDone={(token, me) => {
+              forgetAfterConnect()
               session.signIn(token, me)
               setStage('joining')
             }}
@@ -174,7 +177,23 @@ export function JoinWizard() {
       )
     case 'connector':
       return (
-        <Step step={3} of={4} title="Sign in with GitHub" wide footer={<Button variant="ghost" onClick={() => setStage('account')}>Back</Button>}>
+        <Step
+          step={3}
+          of={4}
+          title="Sign in with GitHub"
+          wide
+          footer={
+            <Button
+              variant="ghost"
+              onClick={() => {
+                forgetAfterConnect()
+                setStage('account')
+              }}
+            >
+              Back
+            </Button>
+          }
+        >
           <ConnectorHelp />
           <p className="mt-4 text-sm text-muted-foreground">Once your browser is connected, Sprawniej brings you back here to join {name}.</p>
           <KeyInstead onPick={() => setStage('key')} />
@@ -220,7 +239,8 @@ export function JoinWizard() {
               This link was made for <b>@{link.for}</b>, but you're signed in as <b>@{session.user?.login}</b>.
             </p>
             <p className="mt-3">
-              If @{link.for} is your other GitHub account, sign in with that one. If not, ask {link.by ? <b>@{link.by}</b> : 'the person who sent you the link'} to
+              If @{link.for} is your other GitHub account, sign in with that one
+              {isConnector(session.token) && <> (first run “gh auth switch” in a terminal, or “gh auth login” if the GitHub CLI doesn’t know it yet)</>}. If not, ask {link.by ? <b>@{link.by}</b> : 'the person who sent you the link'} to
               invite <b>@{session.user?.login}</b> instead, then press Try again.
             </p>
           </Step>

@@ -21,11 +21,25 @@ Sprawniej page  --->  connector on 127.0.0.1:47615  --->  api.github.com
 CLAUDE.md says, word for word, "**Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server."
 The connector is a proxy (on the person's own computer, not a server of ours), and the key it uses is usually an
 OAuth app's (gh's, not one of ours). Whether that fits the rule is a decision to make before a release. If it is
-accepted, these need rewording to match: CLAUDE.md (line 6, "Sign-in is a classic GitHub token"; the rule above;
-line 48, `src/github` "every call to GitHub", which the connector now also makes; and `connector/` in the code map)
-and `README.md` ("Sign in with your GitHub account" next to "No server"). `docs/architecture.md` already describes
-both ways to sign in; its opening "There is no server of ours" stays true only if a program on the person's own
-computer doesn't count as one. Making keys go away later (the warning in the app promises it) needs its own decision.
+accepted, these need rewording or additions to match.
+
+- CLAUDE.md
+  - Line 6: "There is no server of our own. Sign-in is a classic GitHub token".
+  - Line 42: the rule above.
+  - Lines 9 to 14 ("Read before changing things"): add `docs/gh-connector.md`.
+  - Line 48: `src/github` is "every call to GitHub", which the connector now also makes. Add `connector/` to the
+    code map.
+  - Releasing (lines 51 to 61): a new GitHub call, or a new top folder in a workspace, needs a connector release
+    first (see "Before a release").
+  - Testing (lines 66 to 78): how to run the connector in tests (its own port, a throwaway pairings folder, always
+    `--no-open`).
+- `README.md`: "Sign in with your GitHub account" next to "No server".
+- `docs/architecture.md`: line 7 ("we only ever talk to GitHub"), and the opening "There is no server of ours",
+  which stays true only if a program on the person's own computer doesn't count as one.
+- `src/github/api.ts` line 3 still calls the connector optional.
+
+Making keys go away later (the warning in the app promises it) needs its own decision, including what phones and
+Safari get then.
 
 ## Using it
 
@@ -36,24 +50,42 @@ gh sprawniej setup      # the questions again (start at login, open the browser 
 gh sprawniej forget     # disconnects every browser (while it runs or not)
 ```
 
-The first `gh sprawniej` in a terminal asks two questions, npm style, each answered with Enter for the default
-(`setup.ts`). Starting at login (default yes) writes a LaunchAgent on macOS
+The first `gh sprawniej` in a terminal asks two questions (one on Windows), npm style, each answered with Enter for
+the default (`setup.ts`). Ctrl+C there stops it with nothing changed. Starting at login (default yes) writes a LaunchAgent on macOS
 (`~/Library/LaunchAgents/io.github.mikolajpochec.sprawniej-connector.plist`, started with `launchctl bootstrap
 gui/<uid>`) or a systemd user service on Linux (`~/.config/systemd/user/sprawniej-connector.service`, `systemctl
 --user enable --now`). Both run `gh sprawniej serve` by full path (the release program itself, or Bun with
-`--no-install --no-env-file --config=/dev/null` and `main.ts`), with only `HOME`, a short `PATH`, `GH_PATH` and
-`XDG_CONFIG_HOME` in the environment, and start it again if it stops with an error (`service.ts`). Windows isn't
-offered this yet. Answering no takes it away again. The other question is whether to open the browser by itself
+`--no-install --no-env-file --config=/dev/null` and `main.ts`), set `HOME`, a short `PATH`, `GH_PATH` and
+`XDG_CONFIG_HOME`, and start it again if it stops with an error (`service.ts`). launchd and systemd add what the
+person set for their whole session (`launchctl setenv`, `environment.d`), and the wrapper's clean-up of
+`BUN_OPTIONS` doesn't apply, as the service runs Bun itself; that is the person's own environment, out of scope as
+below. Windows isn't offered this yet. Answering no stops it, removes the file and tells systemd to forget it; a
+service that fails to start is taken away the same way. A folder it can't write to (some managed Macs lock
+`~/Library/LaunchAgents`) is said, and the answers are still kept. The other question is whether to open the browser by itself
 when a link is made. The answers are in `settings.json` next to the pairings. Runs without a terminal (scripts)
 ask nothing.
 
 `serve` is the connector alone. It shows and opens no link (on macOS what it says goes to
-`~/Library/Logs/sprawniej-connector.log`, where links must not end up). A running connector notes its process and
-port in `running.json`. `gh sprawniej` then only makes a link. It writes the code into the pairings file, which the
-running connector reads on each request, opens the link, and waits until a browser used it ("A browser connected as
-@login") or the person presses Ctrl+C, which ends the link. In a terminal, Enter makes a new link and ends the one
-before. Without a running connector, `gh sprawniej` runs it in its terminal as before, where Enter makes a new link
-and Ctrl+C stops it. A link connects the account gh is signed in to when `gh sprawniej` started.
+`~/Library/Logs/sprawniej-connector.log`, where links must not end up). A running connector notes its process in
+`running-<port>.json`.
+
+`gh sprawniej` first tries to run the connector itself. Right after setup it waits up to 5 seconds for the one
+started at login. If the port is free, it runs the connector in its terminal. It makes a link when no browser is
+connected yet, Enter makes a new one, and Ctrl+C stops it and ends the link. If the port is taken by a connector
+named in `running-<port>.json` that still runs, it only makes a link. It writes the code into the pairings file,
+which the running connector reads on each request, opens the link, and waits until a browser used it ("A browser
+connected as @login") or the person presses Ctrl+C, which ends the link. Enter makes a new link and ends the one
+before. Run by a script with a browser connected already, it makes none. A link connects the account gh is signed
+in to when `gh sprawniej` started. A connector that can't get the port (the one at login while another runs in a
+terminal) ends with an error and leaves the other's link alone. launchd and systemd keep starting it again every
+few seconds until it gets the port, which writes a line to its log each time.
+
+From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). Starting at
+login then runs `main.ts` from this checkout, whatever branch is checked out. For a local build of the app, start
+it with `gh sprawniej --no-open --app http://localhost:5173/` (tests and manual checks always pass `--no-open`, so
+nothing opens in the person's own browser). A run with `--app` or `--port` asks no first-run questions, as it would
+make the connector at login trust that address; `gh sprawniej setup --app …` does so on purpose. The Vite
+development server accepts a link to any port (`--port`); a build, also in `vite preview`, only to 47615.
 
 From this repository, `gh extension install .` inside `connector/gh-sprawniej` installs it (needs Bun). For a local
 build of the app, start it with `gh sprawniej --app http://localhost:5173/`. A development build accepts a link to
@@ -65,7 +97,12 @@ the join link (kept in `localStorage` for 30 minutes, rebuilt from what `readJoi
 `src/features/onboarding/afterConnect.ts`). Below the steps, "Sign in with a GitHub key" leads to the key, with a
 yellow warning (`KeyWarning` in `KeyStep.tsx`). On a phone or tablet, and in Safari, the key is shown straight away
 with the reason (`signInWay.ts`). A key that stops working shows the GitHub CLI's steps first, and Settings shows
-key users the warning and "Switch to the GitHub CLI".
+key users the warning and "Switch to the GitHub CLI" (or, on a phone or in Safari, why not). A connect link opened
+in Safari or on a phone shows "Copy this link" instead of Connect, to open it in another browser. Signing in with a
+key, or going back, forgets the join link kept for after connecting.
+
+To remove it, run `gh sprawniej setup`, answer no to starting at login, then `gh extension remove sprawniej`.
+Removing the extension alone leaves the LaunchAgent or service, which then fails at every login.
 
 ## How a browser is connected
 
@@ -78,8 +115,9 @@ key users the warning and "Switch to the GitHub CLI".
 2. The person presses Connect. The connector makes a random secret for this browser and gives it to the page in
    exchange for the code (`POST /pair`, the one request that isn't sealed, as nothing is shared yet). It reads at
    most 4 KiB of that request, and none of it when it is bigger or doesn't say its size. A code made before the
-   connector last started doesn't work (something else may have held the port meanwhile). The page gives up on an
-   answer after 10 seconds.
+   connector last got the port doesn't work (something else may have held it meanwhile). The page gives up on an
+   answer after 30 seconds, longer than the connector waits for gh (15 seconds, which may be showing a keychain
+   question).
 3. The browser keeps `connector:<port>:<secret>` where the GitHub key would be (`token` in the session). `request` in
    `src/github/api.ts` sees the prefix and asks the connector instead of GitHub. Every other part of the app that
    talks to GitHub goes through `request`, so it works the same either way.
@@ -99,32 +137,40 @@ version of the app in another tab, see below):
    than a minute off, one whose nonce it has seen, or one sealed for an earlier start of it. Checking the nonce and
    noting it happen in one step, so copies sent at once can't both get in. The header also carries an HMAC, under
    this start's key, of the pairing, the nonce and the body's size, so the connector reads no body before it knows
-   the page sealed it, at that size, and only once (the pairing's id alone is no secret). Used nonces are kept on a
-   clock that doesn't jump.
+   the page sealed it, at that size, and only once (the pairing's id alone is no secret). A used nonce is forgotten
+   only once both the computer's clock and one that never jumps say its request is too old, and then nothing sealed
+   at or before that time is taken any more, so setting the clock back can't bring a request back (or make the
+   connector seal a second answer under the same nonce). After the clock is set back by more than a minute, requests
+   are refused until it catches up again.
 3. **Answers.** Sealed the same way for the request they answer (the nonce and direction are part of the seal), with
    the status, the headers the page reads and the body. The page believes no answer it can't open, and reads at most
    16 KiB of a hello or refusal and 160 MiB of an answer, so something else on the port can't fill its memory.
 
-Apart from `/pair`, the signed hello and the browser's CORS preflight, two answers aren't sealed. "Not connected"
-(401, an unknown pairing) can only lead to connecting again. "Say hello again" (409) makes the page drop the boot it
-knew, greet again and seal the request once more; a second one in a row reads as a stopped connector. Restarting the
-connector therefore needs nothing from the person. A request from another page or with another `Host` gets a plain
-403, which the page treats as a stopped connector.
+Apart from `/pair`, the signed hello and the browser's CORS preflight, two answers of its own aren't sealed. "Not
+connected" (401, an unknown pairing) can only lead to connecting again. "Say hello again" (409) makes the page drop
+the boot it knew, greet again and seal the request once more; a second one in a row reads as a stopped connector.
+Restarting the connector therefore needs nothing from the person. A request from another page or with another
+`Host` gets a plain 403, a body over 64 MiB Bun's own 413, and a failure inside the connector (such as the pairings
+file staying busy) a plain 500. The page treats all three as a stopped connector.
 
 The connector sets the headers GitHub gets itself (`Accept: application/vnd.github+json`,
 `X-GitHub-Api-Version: 2022-11-28`, and `Content-Type: application/json` when there is a body), whatever the page
 asks for.
 
 A browser unused for 30 days is forgotten. Signing out of Sprawniej, connecting again, "Not now" after a half done
-connect, and "Use a GitHub key instead" tell the connector to forget the old one, when it is running. When it isn't,
+connect, and signing in with a key after "Use a GitHub key instead" tell the connector to forget the old one, when
+it is running. When it isn't,
 the pairing stays in its file until it expires or `gh sprawniej forget` runs.
 
 When another tab connects again or signs in with a key, the saved session changes, and every other tab of Sprawniej
 reloads to use the new one (`watchOtherTabs` in `src/session.ts`). Connecting also tells the tabs of every workspace
-opened before to start over (`restartTabsOf` in `src/sync/tabs.ts`), which older versions understand too, so one
-of them can't save its old key back. "Try again" in the "Connect to GitHub again" dialog also picks up a connection
-made in another tab. Leaving the connect screen after the code was used but before signing in tells the connector
-to forget that browser.
+opened before to start over (`restartTabsOf` in `src/sync/tabs.ts`, with the list of workspaces read again first,
+so ones opened in other tabs meanwhile count), which older versions understand too, so one of them can't save its
+old key back. A tab of an older version that has no workspace open (the workspace list, the first screen) hears
+nothing, and choosing a workspace there writes its old key back; every newer tab then reloads with it. "Try again"
+in the "Connect to GitHub again" dialog also picks up a connection made in another tab. Leaving the connect screen
+after the code was used but before signing in tells the connector to forget that browser; when the tab closes, that
+seldom gets through (two requests while the page goes away), and the unused pairing stays until it expires.
 
 ## What keeps it safe
 
@@ -139,26 +185,29 @@ to forget that browser.
 - It passes on only the requests the app makes, each with the exact body the app sends, rebuilt from what was
   checked (`rules.ts`). Query strings must hold exactly the parameters the app sends, each with a value the app uses
   (`per_page=100`, a page number, `sort=updated`, the `affiliation` list, `recursive=1`, `per_page=300` on a
-  compare), and nothing on writes. GraphQL history asks for 100 entries at most. A new commit has exactly one parent.
+  compare), and nothing on writes. GraphQL history asks for exactly 100 entries. A new commit has exactly one parent.
   A save holds at most 50,000 files.
 - Everything that reads inside a repository or writes to it is for Sprawniej workspaces only: a repository with
-  `sprawniej.json` at the top (remembered for 10 minutes once seen). Reading a branch also works on an empty
-  repository, as setting up a workspace needs it. The first file only goes into an empty one. A request about
-  another repository is refused as `not-workspace`, and the page says "Through the GitHub CLI, Sprawniej opens only
-  its own workspaces, or empty places to start one." Names GitHub gives a meaning of its own are refused for a new
-  workspace, namely anything starting with a dot (`.github`, `.github-private`), `<name>.github.io`, and the
-  organization's own name.
-- Files are plain files with ordinary names. Folders, links and executables are refused, and so is any path with a
-  part that some file system would read as `.git…` or `.github` (any case, `GIT~1` style short names also with a
-  stream or extension after them, a trailing dot or space, characters Windows doesn't allow or reads as a stream
-  such as `:`, control characters, and characters left out of names such as zero width ones), and `.devcontainer`
-  (a codespace runs what is in it). The app's own file names never use any of these. A branch only moves to a version
-  whose top GitHub lists in full (`truncated: false`), where every such entry is exactly as it is where the branch is
-  now (name, kind and content), so a workspace that already has a `.github` folder or a `.gitignore` keeps saving
-  but can't change them. A save that would is refused as `not-clean`, and the page says the workspace has files of
-  GitHub's own that Sprawniej leaves as they are. Saves never force. This stops GitHub Actions workflows from being
-  added or changed through the connector. Files only other services read (`.circleci/`, and so on) are not refused,
-  as GitHub doesn't run them.
+  `sprawniej.json` at the top (remembered for 10 minutes once seen). Reading a branch and the people who can be
+  assigned also work on an empty repository, as setting up a workspace needs them. The first file only goes into an
+  empty one. A request about another repository is refused as `not-workspace`, and the page says "Through the GitHub
+  CLI, Sprawniej opens only its own workspaces, or empty places to start one." A new workspace can only get a name
+  the app gives (`workspace-sprawniej-` and lowercase letters, digits and dashes), so never one GitHub gives a
+  meaning of its own (`.github`, `<name>.github.io`, the account's own name), however GitHub reads it.
+- Files are plain files in Sprawniej's own places: `sprawniej.json`, or inside `people/`, `labels/`, `statuses/`,
+  `builtin-statuses/`, `teams/`, `projects/`, `views/`, `inbox/`, `state/` and `assets/` (`OURS` in `rules.ts`, the
+  same as `classify` in `src/data/files.ts`). Anything else at the top, like `package.json`, `.vscode/`, a
+  `Makefile` or `.github/`, could be run by GitHub, a codespace or a workflow already in the workspace, so it is never
+  written. Folders, links and executables are refused, and so is any path with a part that some file system would
+  read as `.git…` or `.github` (any case, `GIT~1` style short names also with a stream or extension after them, a
+  trailing dot or space, characters Windows doesn't allow or reads as a stream such as `:`, control characters, and
+  characters left out of names such as zero width ones), and `.devcontainer`. The app's own file names never use any
+  of these. A branch only moves to a version whose top GitHub lists in full (`truncated: false`), where every entry
+  that isn't one of Sprawniej's own places is exactly as it is where the branch is now (name, kind and content). So
+  a workspace with a README, a `.github` folder or a `.gitignore` keeps saving but can't change them through the
+  connector. A save that would is refused as `not-clean`, and the page says the workspace has files Sprawniej
+  doesn't look after. A save made before someone changed them gets GitHub's own "not a fast forward" instead, so
+  the page pulls and saves again. Saves never force.
 - Collaborators are added only with "push". Nothing about organization members, teams or moving a workspace is
   passed on, as the app doesn't do those.
 - GraphQL accepts only the two queries the app sends, word for word, about a workspace.
@@ -166,12 +215,14 @@ to forget that browser.
   answer claims, also when its name is written with JSON escapes. Text that only mentions the name stays. An answer
   that may name it and can't be read as JSON (or is nested too deep to read) is not passed on.
 - When GitHub answers that a workspace moved, the connector follows only to the same request at its new address
-  (`/repositories/<id>` plus the same rest), at most 4 times, and only on GitHub. It waits 60 seconds for GitHub.
+  (`/repositories/<id>` plus the same rest), at most 3 times, and only on GitHub. It waits 60 seconds for each call
+  to GitHub. A save with its checks makes several calls, and the page gives up after 60 seconds and says the
+  connector is off, while the save may still go through; the next save sees it.
 - The connector reaches GitHub only over checked TLS, even when the environment says not to check
   (`NODE_TLS_REJECT_UNAUTHORIZED=0`).
 - A browser keeps the account it was connected as, so `gh auth switch` can't make someone save as another person.
-  The page also checks that the account GitHub names is the one already signed in, and says to start the connector
-  again for a new link when it isn't.
+  The page also checks that the account GitHub names is the one already signed in, and says to run `gh sprawniej`
+  again for a new link when it isn't. gh is given 15 seconds to answer.
 - `gh sprawniej` (the wrapper script) calls no program by name before it leaves the folder it was started in. It
   drops `BUN_OPTIONS`, `BUN_BE_BUN` and `NODE_OPTIONS`, keeps only absolute folders on `PATH`, follows at most 40
   links to find itself, then runs Bun from its own folder with `--no-env-file --config=/dev/null` and its own
@@ -187,11 +238,14 @@ to forget that browser.
   absolute path). The folder and file are made readable by the person only when read. A folder or file that is a
   link, belongs to someone else or stays open to others is never read or written, and the connector won't start with
   it. Changes are made under a lock (a folder made only if it isn't there, naming the program that holds it), so the
-  connector, `gh sprawniej` and `forget` can't undo each other. A lock is taken over only when its program has ended
-  (or it is 10 minutes old); each program lets go only of its own, and after 5 seconds of waiting it says another
-  connector is busy. Saving goes through a fresh file so a planted link isn't followed, and anything half written is
-  removed under the lock. The page opened on Linux is removed when the connector stops. On Windows the owner and permission checks are skipped (`chmod`
-  does little there; the folder is in the person's profile). A damaged file means browsers connect again and never
+  connector, `gh sprawniej` and `forget` can't undo each other. A lock is taken over only when its program has
+  ended, when it names nobody after 10 seconds, or when it is 10 minutes old, and only by one program at a time
+  (under a second, short lock). Each program lets go only of its own, and after 5 seconds of waiting it says another
+  connector is busy. A program that ended while its number was given to a new one keeps others waiting until the lock
+  is 10 minutes old. Saving goes through a fresh file so a planted link isn't followed, and anything half written is
+  removed under the lock. The page opened on Linux is removed after a minute, or when the program that opened it
+  stops. On Windows the owner and permission checks are skipped (`chmod` does little there; the folder is in the
+  person's profile). A damaged file means browsers connect again and never
   crashes the connector. A folder it can't write to does stop it with an error.
 
 What it doesn't solve:
@@ -206,6 +260,11 @@ What it doesn't solve:
   someone. The same holds for a GitHub key today.
 - It accepts any repository invitation sent to the person, moves any branch of a workspace (not only the default),
   and author name and email in a commit are free text, as with a key.
+- Every save moves a branch, so workflows already in a workspace run as they would for any push. They can't be
+  changed through the connector, and nothing at the top outside Sprawniej's places can be either, but a workflow
+  that reads files inside those places (an unusual one) reads what the page wrote.
+- GitHub reads some objects by their sha across a fork network (GraphQL `object(oid)`, compare, blobs). A workspace
+  that is part of a fork network could have objects of the other repositories read, given their sha.
 - Every page on `mikolajpochec.github.io` shares one origin, so another project published there could use the
   connection (the same goes for keys kept in the browser today). Chrome's permission to reach this computer is also
   per origin. An address of its own for Sprawniej fixes both.
@@ -217,8 +276,11 @@ What it doesn't solve:
   knows. It can answer as any account it likes (for someone not signed in yet), show made-up workspaces, and gets
   everything the page sends it, including what the person types (it never gets gh's key). The connect screen says
   to press Connect only right after starting `gh sprawniej`; starting at login keeps the port taken by the real one.
-- `gh sprawniej` trusts that the connector named in `running.json` holds the port. If that one has stopped and
-  something else took the port, the link goes to that program (the case above).
+- When the port is taken, `gh sprawniej` trusts that the connector named in `running-<port>.json` holds it. If that
+  one has stopped, its number went to another program, and something else took the port, the link goes to that
+  program (the case above).
+- A link in the pairings file works on any connector that reads it, also one on another port, until it is used,
+  replaced, ended with Ctrl+C or 10 minutes old.
 - `--app` makes any https address the trusted page. Only give it addresses you trust.
 - An older version of the app open in another tab doesn't know the connector. It says the key stopped working, and
   it sends `connector:…` to GitHub as if it were a key (GitHub refuses it; the secret is useless away from this
@@ -228,7 +290,8 @@ What it doesn't solve:
 ## Limits
 
 - **Safari doesn't work.** It blocks an https page from calling http://127.0.0.1 (WebKit bug 171934, still open when
-  checked 2026-12-16). Phones don't work either, as there is no `gh` there.
+  checked 2026-12-16). Phones don't work either, as there is no `gh` there. `gh sprawniej` opens the computer's
+  default browser, so with Safari as the default the connect page says to copy the link into another one.
 - **Chrome asks once** whether the page may reach apps on this device (Local Network Access). That is why connecting
   starts with a click. Edge and Firefox are expected to work but were not tried yet; only Chrome on macOS was.
 - **It has to run.** Starting at login takes care of that on macOS and Linux. While it's stopped, changes wait in the
@@ -236,8 +299,9 @@ What it doesn't solve:
 - gh's default login asks GitHub for `repo`, `read:org` and `gist`, and over HTTPS often `workflow` too. The rules
   pass on only the calls the app makes, but the connector itself holds that key.
 - It needs gh 2.40 or newer (`gh auth token --user`). That isn't checked yet; with an older gh the page says the
-  GitHub CLI is signed out. When gh is signed in with a fine-grained key, GitHub sends no scopes header, and the page says the GitHub
-  CLI isn't allowed to open private workspaces.
+  GitHub CLI is signed out. When gh is signed in with a fine-grained key, GitHub sends no scopes header, and the
+  page says the GitHub CLI isn't allowed to open private workspaces.
+- An install from the source starts the checkout's `main.ts` at login, whatever branch is checked out then.
 
 ## Before a release
 
@@ -247,11 +311,11 @@ What it doesn't solve:
    builds, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
    `-linux-arm64`, `-windows-amd64.exe`), from CI with a pinned Bun version and build attestations, with protected
    tags, so nobody needs Bun and an install can be checked (`gh attestation verify`). Say what `--pin` means for
-   updates: a pinned install doesn't upgrade, so the "update the connector" message has to mention it.
+   updates. A pinned install doesn't upgrade, so the "update the connector" message has to mention it.
 3. `protocol.ts` is then copied into the app. Add a test that fails when the two copies differ, and a protocol version
    in the hello so either side can say the other is too old.
-4. Agree how versions may differ. Every API call the app adds needs a rule in the connector first, so release the
-   connector before the app that uses the call. Add a test that runs every call in `src/github/api.ts` through
+4. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
+   needs a rule in the connector first, so release the connector before the app that uses it. Add a test that runs every call in `src/github/api.ts` through
    `rules.ts` across repositories of each kind, so a new call without a rule fails in CI.
 5. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
    answers, the log), and decide whether Windows gets it (a Scheduled Task or the Run key). The tests only check the
@@ -262,5 +326,7 @@ What it doesn't solve:
 7. Drive it in real browsers: Chrome's Local Network Access prompt, Edge, Firefox, and two tabs at once. Try opening
    the link on Linux (including a browser installed as a snap) and Windows (PowerShell's input, the path). Only macOS
    was checked. Check that gh sets `GH_PATH` for extensions on each.
-8. Decide when keys stop being accepted (the app already warns), and plan that release on its own.
+8. Decide when keys stop being accepted (the app already warns), what phones and Safari get then, and plan that
+   release on its own. A rolled-back build that doesn't know the connector would send `connector:…` to GitHub as a
+   key, so never roll back past it.
 9. Pick the version and add the changelog entry. The user guide already has a section.

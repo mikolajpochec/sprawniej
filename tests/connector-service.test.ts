@@ -68,6 +68,11 @@ describe('starting at login on Linux', () => {
     expect(() => systemdUnit({ ...spec, env: { X: 'a\nb' } })).toThrow()
   })
 
+  test('a value in its environment keeps a $ as it is (systemd reads no $ there), and doubles only %', () => {
+    const unit = systemdUnit({ ...spec, env: { HOME: '/home/jo$e 50%' } })
+    expect(unit).toContain('Environment="HOME=/home/jo$e 50%%"')
+  })
+
   test('it goes to the person’s own services and is turned on for them', () => {
     const p = plan('linux', spec, { uid: 1000, configHome: '/home/ana/.config' })!
     expect(p.file).toBe(`/home/ana/.config/systemd/user/${UNIT}`)
@@ -76,6 +81,8 @@ describe('starting at login on Linux', () => {
       ['systemctl', '--user', 'enable', '--now', UNIT],
     ])
     expect(p.stop).toEqual([['systemctl', '--user', 'disable', '--now', UNIT]])
+    // once the file is gone, systemd forgets it too
+    expect(p.tidy).toEqual([['systemctl', '--user', 'daemon-reload']])
   })
 
   test('not offered on Windows yet', () => {
@@ -102,7 +109,7 @@ describe('what the service runs', () => {
 })
 
 /** a computer where questions get these answers ('' = Enter) */
-function computer(answers: string[], o: { installed?: boolean; fail?: boolean } = {}) {
+function computer(answers: string[], o: { installed?: boolean; fail?: boolean; locked?: boolean } = {}) {
   const files = new Map<string, string>()
   const ran: string[][] = []
   const said: string[] = []
@@ -118,6 +125,7 @@ function computer(answers: string[], o: { installed?: boolean; fail?: boolean } 
     say: (l) => said.push(l),
     installed: () => installed,
     write: (f, c) => {
+      if (o.locked) throw Object.assign(new Error(`EACCES: permission denied, open '${f}'`), { code: 'EACCES' })
       files.set(f, c)
       installed = true
     },
@@ -127,7 +135,7 @@ function computer(answers: string[], o: { installed?: boolean; fail?: boolean } 
     },
     run: (cmd) => {
       ran.push(cmd)
-      return o.fail && cmd.includes('bootstrap') ? 1 : 0
+      return o.fail && (cmd.includes('bootstrap') || cmd.includes('enable')) ? 1 : 0
     },
     saveSettings: (s) => (saved = s),
   }
@@ -154,7 +162,7 @@ describe('the setup questions', () => {
     const s = await setup(p, { atLogin: true, open: true }, c.io)
     expect(s.atLogin).toBe(false)
     expect(c.files.has(p.file)).toBe(false)
-    expect(c.ran).toEqual(p.stop)
+    expect(c.ran).toEqual([...p.stop, ...p.tidy])
   })
 
   test('no, when it was never on, touches nothing', async () => {
@@ -174,6 +182,22 @@ describe('the setup questions', () => {
     const s = await setup(p, {}, c.io)
     expect(s.atLogin).toBe(false)
     expect(c.files.has(p.file)).toBe(false)
+    expect(c.said.join('\n')).toMatch(/couldn’t/)
+  })
+
+  test('on Linux, a service that won’t start is turned off and forgotten again, not only its file removed', async () => {
+    const linux = plan('linux', spec, { uid: 1000, configHome: '/home/ana/.config' })!
+    const c = computer(['', ''], { fail: true })
+    expect((await setup(linux, {}, c.io)).atLogin).toBe(false)
+    expect(c.files.has(linux.file)).toBe(false)
+    expect(c.ran.slice(-2)).toEqual([...linux.stop, ...linux.tidy])
+  })
+
+  test('a folder it can’t write to (as on some managed computers) is said, and the answers are still kept', async () => {
+    const c = computer(['', ''], { locked: true })
+    const s = await setup(p, {}, c.io)
+    expect(s).toEqual({ atLogin: false, open: true })
+    expect(c.saved()).toEqual(s)
     expect(c.said.join('\n')).toMatch(/couldn’t/)
   })
 

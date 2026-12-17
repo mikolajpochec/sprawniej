@@ -20,6 +20,7 @@ import { inviteMessage, joinLink } from '@/features/onboarding/joinLink'
 import { ConnectorHelp } from '@/features/onboarding/ConnectorHelp'
 import { KeyWarning } from '@/features/onboarding/KeyStep'
 import { connectorBlocked } from '@/features/onboarding/signInWay'
+import { WhyKey } from '@/features/onboarding/SignInWays'
 import { Problem } from '@/features/onboarding/Step'
 import { getRepo, GitHubError, invite, listSentInvitations, plainError, repoKey, type SentInvitation } from '@/github/api'
 import { isConnector } from '@/github/connector'
@@ -400,6 +401,7 @@ function SwitchToCli() {
   const [blocked] = useState(() => connectorBlocked())
   return (
     <div className="flex flex-col gap-3">
+      <WhyKey blocked={blocked} />
       <KeyWarning />
       {!blocked &&
         (open ? (

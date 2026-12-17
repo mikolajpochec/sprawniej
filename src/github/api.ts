@@ -1,6 +1,6 @@
 /**
  * Everything Sprawniej asks GitHub, in one place. GitHub's REST and GraphQL APIs allow calls from a web page,
- * so there is no proxy (except the optional connector on your own computer, src/github/connector.ts). Error messages
+ * so there is no proxy (except the connector on your own computer, src/github/connector.ts, the usual way to sign in). Error messages
  * are written for people, because some of them reach the screen.
  */
 
@@ -54,7 +54,7 @@ export function plainError(e: unknown): string {
   if (e instanceof GitHubError && e.connector === 'gh-signed-out') return 'The GitHub CLI is signed out. Run “gh auth login” in a terminal, then try again.'
   if (e instanceof GitHubError && e.connector === 'not-paired') return 'This browser isn’t connected any more. Run “gh sprawniej” in a terminal. If it doesn’t open Sprawniej, press Enter there for a new link.'
   if (e instanceof GitHubError && e.connector === 'not-clean')
-    return 'This workspace has files of GitHub’s own (like .github or .gitignore), and this change would alter them. Sprawniej leaves them as they are, so ask the person who added them.'
+    return 'This workspace has files Sprawniej doesn’t look after (like .github or a README), and this change would alter them. Sprawniej leaves them as they are, so ask the person who added them.'
   if (e instanceof GitHubError && e.connector === 'not-workspace') return 'Through the GitHub CLI, Sprawniej opens only its own workspaces, or empty places to start one.'
   if (e instanceof GitHubError && e.connector === 'refused') return 'The Sprawniej connector on this computer doesn’t allow this. If Sprawniej was updated, update the connector too with “gh extension upgrade sprawniej”, then start it again.'
   // after the connector's answers: those aren't being offline, whatever the browser thinks
