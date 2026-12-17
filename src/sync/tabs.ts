@@ -25,6 +25,18 @@ export type TabMsg =
   /** signed out, or a new GitHub key: every tab starts over */
   | { t: 'restart' }
 
+const channelOf = (key: string) => `sprawniej-sync:${key.toLowerCase()}`
+
+/** every open tab of these workspaces starts over (this browser signed in again, with a new key) */
+export function restartTabsOf(repos: { owner: string; repo: string }[], Channel: typeof BroadcastChannel | undefined = globalThis.BroadcastChannel) {
+  if (!Channel) return
+  for (const r of repos) {
+    const c = new Channel(channelOf(`${r.owner}/${r.repo}`))
+    c.postMessage({ t: 'restart' } satisfies TabMsg)
+    c.close()
+  }
+}
+
 export class Tabs {
   readonly id = crypto.randomUUID()
   private channel: BroadcastChannel | null = null
@@ -35,7 +47,7 @@ export class Tabs {
   private name: string
 
   constructor(key: string) {
-    this.name = `sprawniej-sync:${key.toLowerCase()}`
+    this.name = channelOf(key)
     if (typeof BroadcastChannel !== 'undefined' && typeof navigator !== 'undefined' && navigator.locks) {
       this.channel = new BroadcastChannel(this.name)
       this.channel.onmessage = (e: MessageEvent<TabMsg>) => this.onMessage(e.data)

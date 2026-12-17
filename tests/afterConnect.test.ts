@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { rememberAfterConnect, takeAfterConnect } from '@/features/onboarding/afterConnect'
+import { readJoinLink } from '@/features/onboarding/joinLink'
+import { restartTabsOf } from '@/sync/tabs'
 import { tokenChangedElsewhere } from '@/session'
 
 /** a stand-in for localStorage */
@@ -16,6 +18,15 @@ describe('back to the join link after connecting the GitHub CLI', () => {
     expect(takeAfterConnect(s, 2000)).toBeNull()
   })
 
+  test('a join link with a workspace name that has spaces and other signs comes back as it was', () => {
+    const s = memory()
+    const to = '/join/acme/w?ws=My+Team+%26+Co*&by=ana&for=ben'
+    rememberAfterConnect(to, s, 1000)
+    const back = takeAfterConnect(s, 2000)
+    expect(back).not.toBeNull()
+    expect(readJoinLink(back!)).toEqual({ repo: { owner: 'acme', repo: 'w' }, ws: 'My Team & Co*', by: 'ana', for: 'ben' })
+  })
+
   test('only for a while', () => {
     const s = memory()
     rememberAfterConnect('/join/acme/w', s, 1000)
@@ -25,7 +36,7 @@ describe('back to the join link after connecting the GitHub CLI', () => {
 
   test('only to a join link, whatever was written there', () => {
     const s = memory()
-    for (const odd of ['https://evil.example/', '//evil.example', '/settings', '/join/../x', 'nonsense', '{"to":1}']) {
+    for (const odd of ['https://evil.example/', '//evil.example', '/settings', '/join/../x', '/join/acme/..', '/join/./x', 'nonsense', '{"to":1}', '/join/acme/w/extra']) {
       s.setItem('sprawniej-after-connect', JSON.stringify({ to: odd, until: 5000 }))
       expect([odd, takeAfterConnect(s, 1000)]).toEqual([odd, null])
     }
@@ -46,5 +57,23 @@ describe('another tab signs in as someone else, or connects again', () => {
     expect(tokenChangedElsewhere({ key: 'sprawniej-session', newValue: '{' }, 'same')).toBe(false)
     // signed out here already, and still signed out there
     expect(tokenChangedElsewhere({ key: 'sprawniej-session', newValue: null }, '')).toBe(false)
+  })
+})
+
+describe('connecting again restarts the tabs of every workspace, also ones from an older version', () => {
+  test('each workspace opened before hears “start over” on its own channel', () => {
+    const heard: { name: string; m: unknown }[] = []
+    class Channel {
+      constructor(readonly name: string) {}
+      postMessage(m: unknown) {
+        heard.push({ name: this.name, m })
+      }
+      close() {}
+    }
+    restartTabsOf([{ owner: 'Acme', repo: 'W' }, { owner: 'ana', repo: 'todo' }], Channel as unknown as typeof BroadcastChannel)
+    expect(heard).toEqual([
+      { name: 'sprawniej-sync:acme/w', m: { t: 'restart' } },
+      { name: 'sprawniej-sync:ana/todo', m: { t: 'restart' } },
+    ])
   })
 })

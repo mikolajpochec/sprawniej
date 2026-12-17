@@ -81,6 +81,10 @@ describe('the wrapper itself', () => {
     expect(run.stdout.toString()).toContain('gh sprawniej forget')
   })
 
+  test('never installs anything on its own', () => {
+    expect(readFileSync(WRAPPER, 'utf8')).toContain('exec bun --no-install --no-env-file --config=/dev/null ./main.ts')
+  })
+
   test('Bun settings in the environment have no say', () => {
     const { root, hostile, cfg, marker } = planted()
     const evil = join(root, 'evil.ts')
@@ -203,7 +207,7 @@ const hi = await handle(new Request('http://127.0.0.1:1/hello', { method: 'POST'
 console.log('hello=' + hi.status)
 const { boot } = await hi.json()
 const sealed = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
-const res = await handle(new Request('http://127.0.0.1:1' + SEALED_PATH, { method: 'POST', headers: { Origin: APP, Host: '127.0.0.1:1', [CONNECTOR_HEADER]: sealed.header }, body: sealed.body }))
+const res = await handle(new Request('http://127.0.0.1:1' + SEALED_PATH, { method: 'POST', headers: { Origin: APP, Host: '127.0.0.1:1', [CONNECTOR_HEADER]: sealed.header, 'Content-Length': String(sealed.body.length) }, body: sealed.body }))
 console.log('sealed=' + res.status + ' heard=' + heard)
 // the same fake, trusted: it is reached, so the test above shows something
 console.log('control=' + (await fetch('https://127.0.0.1:' + fake.port, { tls: { rejectUnauthorized: false } }).then((r) => r.status, () => 'no')))
@@ -223,6 +227,24 @@ describe('the release build', () => {
     const build = readFileSync(BUILD, 'utf8')
     for (const name of ['darwin-arm64', 'darwin-amd64', 'linux-amd64', 'linux-arm64', 'windows-amd64']) expect(build).toContain(name)
     expect(build).not.toMatch(/gh-sprawniej-\$target\b/)
+  })
+
+  test('is made with one known version of Bun, and runs on older x64 processors too', () => {
+    const build = readFileSync(BUILD, 'utf8')
+    expect(build).toMatch(/BUN_VERSION=\d+\.\d+\.\d+/)
+    expect(build).toContain('bun --version')
+    expect(build).toContain('linux-amd64:linux-x64-baseline')
+    expect(build).toContain('windows-amd64:windows-x64-baseline')
+  })
+})
+
+describe('the port', () => {
+  test('nothing started later can share it, not even with SO_REUSEPORT', async () => {
+    const { listen } = await import('../connector/gh-sprawniej/listen')
+    const mine = listen(0, () => new Response('connector'))
+    expect(() => Bun.serve({ hostname: '127.0.0.1', port: mine.port, reusePort: true, fetch: () => new Response('impostor') })).toThrow()
+    for (let i = 0; i < 5; i++) expect(await (await fetch(`http://127.0.0.1:${mine.port}/`)).text()).toBe('connector')
+    void mine.stop(true)
   })
 })
 

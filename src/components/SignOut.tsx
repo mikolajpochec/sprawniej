@@ -5,7 +5,9 @@
 import { useState } from 'react'
 import { signOutEverywhere } from '@/app/signOut'
 import { nameFromRepo } from '@/features/onboarding/repoNames'
+import { isConnector } from '@/github/connector'
 import { useSession } from '@/session'
+import { unsavedHere } from './signOutText'
 import { workspace } from '@/sync/engine'
 import { unsavedElsewhere } from '@/sync/local'
 import { Button } from '@/ui/button'
@@ -39,7 +41,7 @@ export function useSignOut(then?: string) {
         <DialogTitle>Some changes haven't been saved to GitHub yet</DialogTitle>
         <DialogDescription>
           {unsaved === 'here' || !unsaved
-            ? 'You seem to be offline. If you sign out now, those changes are lost. Connect to the internet and wait for "Saved" first.'
+            ? unsavedHere(isConnector(useSession.getState().token))
             : `You changed ${elsewhereText(unsaved)} and those changes haven't reached GitHub. If you sign out now, they are lost. Open ${unsaved.length === 1 ? 'it' : 'each one'} while online and wait for "Saved" first.`}
         </DialogDescription>
         <DialogFooter>

@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { allow, type Pass } from '../connector/gh-sprawniej/rules'
 import { CODE_LASTS, EXPIRES, Pairings, type State } from '../connector/gh-sprawniej/pairings'
 import { fileStore } from '../connector/gh-sprawniej/store'
-import { opener } from '../connector/gh-sprawniej/open'
-import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, openAnswer, openRequest, PROOF_HEADER, readTag, SEALED_PATH, sealAnswer, sealRequest, sessionKey, WINDOW } from '../connector/gh-sprawniej/protocol'
+import { opened, opener, tidyOpened } from '../connector/gh-sprawniej/open'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, openAnswer, openRequest, PROOF_HEADER, readTag, SEALED_PATH, sealAnswer, sealRequest, sessionKey, sizeTag, WINDOW } from '../connector/gh-sprawniej/protocol'
 import { connector, type Gh } from '../connector/gh-sprawniej/server'
 import { ConnectorNotRunning, type ConnectorRefusal, connectorKey, connectorTiming, isConnector, pair, readConnectLink, readConnectorKey, unpair, viaConnector } from '@/github/connector'
 import * as api from '@/github/api'
+import { unsavedHere } from '@/components/signOutText'
 
 const APP = 'https://mikolajpochec.github.io'
 const r = { owner: 'acme', repo: 'workspace-sprawniej-web' }
@@ -26,7 +27,12 @@ describe('protocol: the secret is never sent, requests and answers are sealed', 
 
   test('a sealed request names the pairing without its secret, and hides everything it asks', async () => {
     const { header, nonce, body } = await sealRequest('s3cret', 'boot1', req, 1000, 'n1')
-    expect(header).toBe(`${await keyId('s3cret')}.n1`)
+    // the pairing, the nonce, and a tag that only the page and the connector can make, for a body of this size
+    expect(header).toStartWith(`${await keyId('s3cret')}.n1.`)
+    expect(readTag(header)).toEqual({ id: await keyId('s3cret'), nonce: 'n1', mac: header.split('.')[2] })
+    expect(await sizeTag(await sessionKey('s3cret', 'boot1'), await keyId('s3cret'), 'n1', body.length)).toBe(header.split('.')[2])
+    expect(await sizeTag(await sessionKey('s3cret', 'boot2'), await keyId('s3cret'), 'n1', body.length)).not.toBe(header.split('.')[2])
+    expect(await sizeTag(await sessionKey('s3cret', 'boot1'), await keyId('s3cret'), 'n1', body.length + 1)).not.toBe(header.split('.')[2])
     expect(nonce).toBe('n1')
     const raw = dec.decode(body)
     for (const hidden of ['s3cret', 'PATCH', '/github/x', 'SALARY', 'If-None-Match', 'W/"1"']) expect([hidden, raw.includes(hidden)]).toEqual([hidden, false])
@@ -98,8 +104,10 @@ describe('protocol: the secret is never sent, requests and answers are sealed', 
   })
 
   test('reads only well-formed tags', () => {
-    for (const h of ['', 'abc', 'a.b.c', 'x.n', 'a'.repeat(32) + '.', 'a'.repeat(32) + '.n.m']) expect(readTag(h)).toBeNull()
+    for (const h of ['', 'abc', 'a.b.c', 'x.n', 'a'.repeat(32) + '.', 'a'.repeat(32) + '.n.m', 'a'.repeat(32) + '.n.' + 'g'.repeat(64), 'a'.repeat(32) + '.n.' + 'a'.repeat(64) + '.x'])
+      expect([h, readTag(h)]).toEqual([h, null])
     expect(readTag('a'.repeat(32) + '.n-1_2')).toEqual({ id: 'a'.repeat(32), nonce: 'n-1_2' })
+    expect(readTag('a'.repeat(32) + '.n.' + 'b'.repeat(64))).toEqual({ id: 'a'.repeat(32), nonce: 'n', mac: 'b'.repeat(64) })
   })
 })
 
@@ -114,7 +122,7 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
     const move = passed('PATCH', `${base}/git/refs/heads/main`, { sha: SHA, force: false })
     expect(move?.checks).toEqual([
       { kind: 'workspace', repo: 'acme/workspace-sprawniej-web' },
-      { kind: 'clean', repo: 'acme/workspace-sprawniej-web', sha: SHA },
+      { kind: 'clean', repo: 'acme/workspace-sprawniej-web', sha: SHA, branch: 'main' },
     ])
     expect(passed('PUT', `${base}/contents/sprawniej.json`, { message: 'm', content: 'e30=', author: { name: 'A', email: 'a@x' }, committer: { name: 'A', email: 'a@x' } })?.checks).toEqual([
       { kind: 'empty', repo: 'acme/workspace-sprawniej-web' },
@@ -223,10 +231,15 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
     for (const path of ['.github/workflows/x.yml', '.GitHub/workflows/x.yml', '.github', './.github/x', '/.github/x', 'a/../.github/x', 'a//b', '', 'x/.github/workflows/a.yml', 'x/y/.GITHUB/a'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
     // names that some computers read as .git or .github, and git's own setting files
+    for (const path of ['git~1::$INDEX_ALLOCATION/hooks/post-checkout', 'GITHUB~1::$INDEX_ALLOCATION/workflows/x.yml', 'GIT~1.x/config', 'a:b', 'x<y', 'x>y', 'x"y', 'x|y', 'x?y', 'x*y', 'x\u0001y', '.devcontainer/devcontainer.json', '.devcontainer.json', 'x/.devcontainer/a.json', '.DevContainer/x'])
+      expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
     for (const path of ['GIT~1/config', 'git~2/x', 'GITHUB~1/workflows/x.yml', '.git./config', '.git /config', '.g\u200cit/config', '.gi\ufefft/x', 'a\u200b/b', '.gitmodules', 'x/.gitattributes', '.gitignore'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' })]).toEqual([path, null])
     for (const path of ['issues/ENG-12.md', 'people/ana.json', 'git/notes.md', 'teams/ENG/team.json', 'my.git.notes'])
       expect([path, tree({ path, mode: '100644', type: 'blob', content: 'x' }) !== null]).toEqual([path, true])
+    // a big save (a long time offline, a change to many issues) still goes in one piece
+    const many = Array.from({ length: 5000 }, (_, i) => ({ path: `issues/ENG-${i}.md`, mode: '100644', type: 'blob', content: 'x' }))
+    expect(pass('POST', `${base}/git/trees`, { tree: many })).not.toBeNull()
     expect(tree({ path: 'x', mode: '040000', type: 'tree', sha: SHA })).toBeNull()
     expect(tree({ path: 'x', mode: '100755', type: 'blob', content: 'x' })).toBeNull()
     expect(tree({ path: 'x', mode: '120000', type: 'blob', content: '/etc' })).toBeNull()
@@ -240,6 +253,11 @@ describe('allow: only what Sprawniej asks GitHub, only for workspaces', () => {
     expect(pass('POST', '/user/repos', { name: 'a' })).toBeNull()
     expect(pass('POST', '/orgs/acme/repos', { ...repo, private: false })).toBeNull()
     expect(pass('POST', '/orgs/acme/repos', { ...repo, visibility: 'public' })).toBeNull()
+    // names GitHub gives a meaning of its own: the organization's profile, a website, the account's own page
+    for (const name of ['.github', '.github-private', '.anything', 'acme.github.io', 'ACME.GitHub.IO', 'acme', 'ACME'])
+      expect([name, pass('POST', '/orgs/acme/repos', { ...repo, name })]).toEqual([name, null])
+    for (const name of ['.github', 'ana.github.io']) expect([name, pass('POST', '/user/repos', { ...repo, name })]).toEqual([name, null])
+    expect(passed('POST', '/orgs/acme/repos', { ...repo, name: 'acme-workspace' })).not.toBeNull()
   })
 
   test('access is given only as Sprawniej gives it', () => {
@@ -500,6 +518,39 @@ for (let i = 0; i < 40; i++) p.add('ana', 'o')
     expect(readdirSync(dir).filter((f) => f.startsWith('browsers.json'))).toEqual([])
   })
 
+  test('a lock held by a program that is still running is never taken over: after a while it says so', () => {
+    mkdirSync(join(dir, 'lock'), { recursive: true, mode: 0o700 })
+    writeFileSync(join(dir, 'lock', 'owner'), `${process.pid} someone-else`)
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(join(dir, 'lock'), old, old)
+    const started = Date.now()
+    expect(() => new Pairings(fileStore(dir, { wait: 300 })).add('ana', APP)).toThrow(/busy/)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(300)
+    expect(readFileSync(join(dir, 'lock', 'owner'), 'utf8')).toBe(`${process.pid} someone-else`)
+    expect(existsSync(join(dir, 'browsers.json'))).toBe(false)
+  })
+
+  test('a lock whose program has ended is taken over at once', () => {
+    const ended = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)']).stdout.toString().trim()
+    mkdirSync(join(dir, 'lock'), { recursive: true, mode: 0o700 })
+    writeFileSync(join(dir, 'lock', 'owner'), `${ended} gone`)
+    const started = Date.now()
+    new Pairings(fileStore(dir, { wait: 5000 })).add('ana', APP)
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(existsSync(join(dir, 'lock'))).toBe(false)
+  })
+
+  test('a program lets go only of its own lock', () => {
+    const store = fileStore(dir)
+    store.lock!(() => {
+      // taken from it meanwhile (it was too slow)
+      rmSync(join(dir, 'lock'), { recursive: true })
+      mkdirSync(join(dir, 'lock'))
+      writeFileSync(join(dir, 'lock', 'owner'), `${process.pid} the-other`)
+    })
+    expect(readFileSync(join(dir, 'lock', 'owner'), 'utf8')).toBe(`${process.pid} the-other`)
+  })
+
   test('a lock left by a program that crashed is taken over, and what it half wrote is swept', () => {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     mkdirSync(join(dir, 'lock'))
@@ -523,6 +574,15 @@ describe('opening the connect link', () => {
       expect(o.cmd).not.toContain('SECRETCODE')
       expect((o.input ?? '') + (o.file?.html ?? '')).toContain('SECRETCODE_x-1')
     }
+  })
+
+  test('the page it opened on Linux is gone when the connector stops', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sprawniej-open-test-'))
+    writeFileSync(join(dir, 'connect.html'), 'x')
+    opened.add(dir)
+    tidyOpened()
+    expect(existsSync(dir)).toBe(false)
+    expect(opened.size).toBe(0)
   })
 
   test('on Linux it opens a page only the person can read, which moves on to the link', () => {
@@ -549,7 +609,16 @@ let seen: { method: string; path: string; auth: string | null; body: string; hea
 let answer: (req: Request) => Response
 let tokens: Record<string, string>
 let paired: string[]
-const world = { notWorkspace: new Set<string>(), empty: new Set<string>(), dirty: new Map<string, string>(), truncated: new Set<string>() }
+const world = {
+  notWorkspace: new Set<string>(),
+  empty: new Set<string>(),
+  dirty: new Map<string, string>(),
+  truncated: new Set<string>(),
+  /** where a workspace's branch is now (repo → commit) */
+  heads: new Map<string, string>(),
+  /** a commit's top folder, as GitHub lists it (default: one entry, named by `dirty`) */
+  tops: new Map<string, { path: string; type: string; mode: string; sha: string }[]>(),
+}
 
 /** what GitHub says when the connector checks a request first */
 function checks(req: Request): Response | undefined {
@@ -561,7 +630,9 @@ function checks(req: Request): Response | undefined {
   if ((m = /^\/repos\/([^/]+\/[^/]+)\/commits$/.exec(p))) return world.empty.has(m[1]) ? no(409) : Response.json([{ sha: SHA }])
   // a commit's tree has the commit's own sha here, so a "dirty" commit has a dirty tree
   if ((m = /\/git\/commits\/([0-9a-f]{40})$/.exec(p))) return Response.json({ sha: m[1], tree: { sha: m[1] }, parents: [] })
-  if ((m = /\/git\/trees\/([0-9a-f]{40})$/.exec(p))) return Response.json({ tree: [{ path: world.dirty.get(m[1]) ?? 'sprawniej.json', type: 'tree' }], truncated: world.truncated.has(m[1]) })
+  if ((m = /^\/repos\/([^/]+\/[^/]+)\/git\/ref\/heads\/.+$/.exec(p)) && world.heads.has(m[1])) return Response.json({ object: { sha: world.heads.get(m[1]) } })
+  if ((m = /\/git\/trees\/([0-9a-f]{40})$/.exec(p)))
+    return Response.json({ tree: world.tops.get(m[1]) ?? [{ path: world.dirty.get(m[1]) ?? 'sprawniej.json', type: 'tree', mode: '040000', sha: m[1] }], truncated: world.truncated.has(m[1]) })
   return undefined
 }
 
@@ -573,6 +644,8 @@ beforeEach(() => {
   world.empty.clear()
   world.dirty.clear()
   world.truncated.clear()
+  world.heads.clear()
+  world.tops.clear()
   answer = () => Response.json({ login: 'ana', id: 1, name: 'Ana', avatar_url: 'x' }, { headers: { ETag: 'W/"1"', 'X-OAuth-Scopes': 'repo, read:org', 'Set-Cookie': 'a=b' } })
   github = Bun.serve({
     hostname: '127.0.0.1',
@@ -855,6 +928,87 @@ describe('connector', () => {
     expect(writes()).toHaveLength(1)
   })
 
+  test('a workspace that already has GitHub’s own files keeps saving, as long as a save leaves them as they are', async () => {
+    const secret = ana()
+    const [now, same, changed, added] = ['1', '2', '3', '4'].map((c) => c.repeat(40))
+    const own = [
+      { path: '.github', type: 'tree', mode: '040000', sha: 'b'.repeat(40) },
+      { path: '.gitignore', type: 'blob', mode: '100644', sha: 'c'.repeat(40) },
+    ]
+    const data = { path: 'issues', type: 'tree', mode: '040000', sha: 'd'.repeat(40) }
+    world.heads.set('acme/workspace-sprawniej-web', now)
+    world.tops.set(now, [...own, { ...data, sha: 'e'.repeat(40) }])
+    world.tops.set(same, [...own, data])
+    world.tops.set(changed, [{ ...own[0], sha: 'f'.repeat(40) }, own[1], data])
+    world.tops.set(added, [...own, data, { path: '.devcontainer', type: 'tree', mode: '040000', sha: 'f'.repeat(40) }])
+    const move = (sha: string) => call(`/github${base}/git/refs/heads/main`, { method: 'PATCH', body: json({ sha, force: false }), secret })
+    expect((await move(same)).res.status).toBe(200)
+    for (const sha of [changed, added]) {
+      const { res } = await move(sha)
+      expect(res.status).toBe(403)
+      // said apart, so the page can say why
+      expect(refusedAs(res)).toBe('not-clean')
+    }
+    expect(writes()).toHaveLength(1)
+  })
+
+  test('a link made before the connector started again doesn’t work', async () => {
+    const code = pairings.newCode('ana')
+    restart()
+    const { res } = await call('/pair', { method: 'POST', body: json({ code }) })
+    expect(res.status).toBe(401)
+    expect(pairings.count).toBe(0)
+  })
+
+  test('a request is read only once its tag shows it comes from the page', async () => {
+    const secret = ana()
+    const boot = await bootOf(secret)
+    const { header } = await sealRequest(secret, boot, { method: 'GET', path: '/github/user' })
+    // the pairing's id and a nonce are no secret; a body under them, with a tag that doesn't fit, is never read
+    const [id, nonce] = header.split('.')
+    let pulled = 0
+    const huge = new ReadableStream({
+      pull(c) {
+        pulled++
+        c.enqueue(new Uint8Array(64 * 1024))
+        if (pulled > 2000) c.close()
+      },
+    })
+    const res = await fetch(`http://127.0.0.1:${local.port}${SEALED_PATH}`, {
+      method: 'POST',
+      headers: { Origin: APP, 'Content-Type': 'application/octet-stream', [CONNECTOR_HEADER]: `${id}.${nonce}.${'a'.repeat(64)}` },
+      body: huge,
+      duplex: 'half',
+      keepalive: false,
+    } as RequestInit)
+    expect(res.status).toBe(409)
+    expect(refusedAs(res)).toBe('hello')
+    expect(pulled).toBeLessThan(1000)
+    expect(seen).toHaveLength(0)
+  })
+
+  test('GitHub sending a request somewhere else is followed only to the same thing at the workspace’s new address', async () => {
+    const secret = ana()
+    answer = (req) => {
+      const p = new URL(req.url).pathname
+      if (p === `${base}/assignees`) return new Response(null, { status: 307, headers: { Location: '/repositories/7/collaborators/mallory' } })
+      return Response.json([{ login: 'mallory' }])
+    }
+    const { res } = await call(`/github${base}/assignees?per_page=100&page=1`, { secret })
+    expect(res.status).toBe(502)
+    expect(seen.some((s) => s.path.includes('mallory'))).toBe(false)
+    answer = (req) => (new URL(req.url).pathname === `${base}/assignees` ? new Response(null, { status: 301, headers: { Location: '/repositories/7/assignees?per_page=100&page=1' } }) : Response.json([{ login: 'ben' }]))
+    expect(await (await call(`/github${base}/assignees?per_page=100&page=1`, { secret })).res.json()).toEqual([{ login: 'ben' }])
+  })
+
+  test('the clone key nested too deep to read is never passed on', async () => {
+    const secret = ana()
+    const deep = '['.repeat(20_000) + '{"\\u0074emp_clone_token":"CLONE"}' + ']'.repeat(20_000)
+    answer = () => new Response(deep, { headers: { 'Content-Type': 'application/json' } })
+    const { res } = await call(`/github${base}`, { secret })
+    expect(await res.text()).not.toContain('CLONE')
+  })
+
   test('a branch never moves to a version with a .github folder', async () => {
     const secret = ana()
     world.dirty.set('c'.repeat(40), '.github')
@@ -1069,6 +1223,56 @@ describe('in the browser', () => {
     void middle.stop(true)
   })
 
+  test('something on the port that answers without end can’t fill the page', async () => {
+    let sent = 0
+    const endless = () =>
+      new ReadableStream({
+        async pull(c) {
+          await Bun.sleep(1)
+          sent += 64 * 1024
+          c.enqueue(new Uint8Array(64 * 1024).fill(32))
+          if (sent > 64 * 1024 * 1024) c.close()
+        },
+      })
+    const stranger = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response(endless(), { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } }) })
+    const e = await api.checkKey(connectorKey({ port: stranger.port!, secret: 'x' })).catch((x: unknown) => x)
+    // the page stopped reading long before the end
+    const read = sent
+    expect(e).toBeInstanceOf(ConnectorNotRunning)
+    expect(read).toBeLessThan(4 * 1024 * 1024)
+    void stranger.stop(true)
+  })
+
+  test('connecting gives up when nothing answers', async () => {
+    const was = connectorTiming.pair
+    connectorTiming.pair = 200
+    const silent = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Promise<Response>(() => {}) })
+    const e = await pair(silent.port!, 'code').catch((x: unknown) => x)
+    connectorTiming.pair = was
+    expect(e).toBeInstanceOf(ConnectorNotRunning)
+    void silent.stop(true)
+  })
+
+  test('a connector that stops answering after its hello reads as not running; giving up yourself stays giving up', async () => {
+    const secret = 'a'.repeat(43)
+    // says a proper hello, then never answers
+    const stuck = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (req) => {
+        if (new URL(req.url).pathname !== '/hello') return new Promise<Response>(() => {})
+        const nonce = (req.headers.get(CONNECTOR_HEADER) ?? '').split('.')[1]
+        return Response.json({ boot: 'b1' }, { headers: { [PROOF_HEADER]: await helloMac(secret, nonce, 'b1') } })
+      },
+    })
+    const c = { port: stuck.port!, secret }
+    expect(await viaConnector(c, 'GET', '/github/user', { signal: AbortSignal.timeout(200) }).catch((e: unknown) => e)).toBeInstanceOf(ConnectorNotRunning)
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 100)
+    expect(await viaConnector(c, 'GET', '/github/user', { signal: stop.signal }).catch((e: Error) => e.name)).toBe('AbortError')
+    void stuck.stop(true)
+  })
+
   test('connecting takes only a secret of the right shape', async () => {
     const stranger = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ login: 'ana', secret: 'a:b' }) })
     expect(await pair(stranger.port!, 'code')).toBeNull()
@@ -1202,6 +1406,14 @@ describe('in the browser', () => {
     expect(said('not-paired', 401)).toContain('Run “gh sprawniej” in a terminal')
     expect(said('not-paired', 401)).toContain('press Enter there for a new link')
     expect(said('refused')).toContain('gh extension upgrade sprawniej')
+    // GitHub's own files in a workspace can't be changed through the connector
+    expect(said('not-clean')).toContain('.github')
+    expect(said('not-clean')).not.toMatch(/\brepo|commit|push/i)
+    // signing out with changes waiting: with the connector, the reason is usually that it isn't running
+    expect(unsavedHere(true)).toContain('gh sprawniej')
+    expect(unsavedHere(false)).toContain('offline')
+    // not running, or not allowed to reach it: both are said
+    expect(api.plainError(new ConnectorNotRunning())).toContain('reach apps on this device')
   })
 
   test('an ordinary key still goes straight to GitHub', async () => {

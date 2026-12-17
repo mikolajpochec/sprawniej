@@ -49,9 +49,12 @@ const REQUEST_TIMEOUT = 60_000
 /** any GitHub problem, in words a teammate understands */
 export function plainError(e: unknown): string {
   if ((e as Error)?.name === 'TimeoutError') return 'GitHub is taking too long to answer. Try again in a moment.'
-  if (e instanceof ConnectorNotRunning) return 'The Sprawniej connector isn’t running on this computer. Run “gh sprawniej” in a terminal, then try again.'
+  if (e instanceof ConnectorNotRunning)
+    return 'The Sprawniej connector isn’t running on this computer. Run “gh sprawniej” in a terminal, then try again. If your browser asks whether Sprawniej may reach apps on this device, allow it.'
   if (e instanceof GitHubError && e.connector === 'gh-signed-out') return 'The GitHub CLI is signed out. Run “gh auth login” in a terminal, then try again.'
   if (e instanceof GitHubError && e.connector === 'not-paired') return 'This browser isn’t connected any more. Run “gh sprawniej” in a terminal. If it doesn’t open Sprawniej, press Enter there for a new link.'
+  if (e instanceof GitHubError && e.connector === 'not-clean')
+    return 'This workspace has files of GitHub’s own (like .github or .gitignore), and this change would alter them. Sprawniej leaves them as they are, so ask the person who added them.'
   if (e instanceof GitHubError && e.connector === 'not-workspace') return 'Through the GitHub CLI, Sprawniej opens only its own workspaces, or empty places to start one.'
   if (e instanceof GitHubError && e.connector === 'refused') return 'The Sprawniej connector on this computer doesn’t allow this. If Sprawniej was updated, update the connector too with “gh extension upgrade sprawniej”, then start it again.'
   // after the connector's answers: those aren't being offline, whatever the browser thinks

@@ -2,12 +2,13 @@
  * Where the connector's link lands (`#/connect/<port>/<code>`). One button connects this browser. Chrome then asks
  * whether the page may reach this computer, so it has to come from a click, with a word of warning before it.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { ArrowRight, Loader2 } from 'lucide-react'
 import { checkKey, isOffline, plainError, toPerson } from '@/github/api'
 import { ConnectorNotRunning, isConnector, pair, readConnectLink, unpair } from '@/github/connector'
 import { useSession } from '@/session'
+import { restartTabsOf } from '@/sync/tabs'
 import { takeAfterConnect } from './afterConnect'
 import { Button } from '@/ui/button'
 import { Problem, Step } from './Step'
@@ -23,6 +24,24 @@ export function ConnectScreen() {
   const [problem, setProblem] = useState<string | undefined>(link ? undefined : `This link isn’t complete. ${AGAIN}`)
   /** connected already, but GitHub didn't answer: the code is used up, so only the rest is tried again */
   const [key, setKey] = useState<string>()
+  /** connected half way and then left: the connector forgets this browser again */
+  const unused = useRef<string | undefined>(undefined)
+  /** signed in with it: it is in use from now on */
+  const used = useRef(false)
+  useEffect(() => {
+    unused.current = key
+  }, [key])
+  useEffect(() => {
+    const leave = () => {
+      if (unused.current && !used.current) void unpair(unused.current)
+      unused.current = undefined
+    }
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [])
 
   async function connect() {
     if (!link) return
@@ -50,7 +69,10 @@ export function ConnectScreen() {
       }
       if (!hasRepoScope) return setProblem('The GitHub CLI isn’t allowed to open private workspaces. Run “gh auth refresh --scopes repo” in a terminal, then try again.')
       if (isConnector(token) && token !== k) void unpair(token) // this browser's earlier connection ends
+      used.current = true
       signIn(k, toPerson(me))
+      // tabs left open, also of an older version, start over with the new connection instead of saving the old one back
+      restartTabsOf(useSession.getState().recent)
       // back to the join link this started from, if it did
       navigate(takeAfterConnect() ?? '/', { replace: true })
     } catch (e) {

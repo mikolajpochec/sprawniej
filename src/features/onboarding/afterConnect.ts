@@ -2,6 +2,8 @@
  * Where to go once this browser is connected to the GitHub CLI: back to the join link someone started from. The
  * connector opens Sprawniej in a new tab, on its own link, so the join link is kept here for a while.
  */
+import { readJoinLink } from './joinLink'
+
 const KEY = 'sprawniej-after-connect'
 /** time enough to install the connector and start it */
 const LASTS = 30 * 60_000
@@ -19,8 +21,12 @@ export function takeAfterConnect(store: Storage = localStorage, now = Date.now()
   try {
     const { to, until } = JSON.parse(raw ?? 'null') as { to?: unknown; until?: unknown }
     if (typeof to !== 'string' || typeof until !== 'number' || now > until) return null
-    // only a path of this app, only a join link
-    return /^\/join\/[\w.-]+(?:\/[\w.~%-]*)*(?:\?[\w=&.%~-]*)?$/.test(to) && !to.split('/').includes('..') ? to : null
+    // only a join link, made again from what it says, so nothing else rides along
+    const link = readJoinLink(to)
+    if (!link || [link.repo.owner, link.repo.repo].some((p) => p === '.' || p === '..')) return null
+    const q = new URLSearchParams()
+    for (const k of ['ws', 'by', 'for'] as const) if (link[k]) q.set(k, link[k])
+    return `/join/${link.repo.owner}/${link.repo.repo}${q.size ? `?${q}` : ''}`
   } catch {
     return null
   }

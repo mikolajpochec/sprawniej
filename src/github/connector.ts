@@ -15,7 +15,7 @@ export interface ConnectorRef {
 }
 
 /** why the connector itself said no (GitHub wasn't asked, or refused gh's sign-in) */
-export type ConnectorRefusal = 'not-paired' | 'gh-signed-out' | 'refused' | 'not-workspace' | 'unreachable'
+export type ConnectorRefusal = 'not-paired' | 'gh-signed-out' | 'refused' | 'not-workspace' | 'not-clean' | 'unreachable'
 
 /**
  * Nothing answers on this computer, or something that can't prove it is the connector. A TypeError, like any failed
@@ -54,12 +54,58 @@ export async function askConnector(port: number, path: string, init: RequestInit
   try {
     return await fetch(`http://127.0.0.1:${port}${path}`, { ...init, targetAddressSpace: 'loopback' } as RequestInit)
   } catch (e) {
-    throw e instanceof TypeError || (e as { code?: string }).code === 'ConnectionRefused' ? new ConnectorNotRunning() : e
+    throw notRunning(e)
+  }
+}
+
+/** no answer, or none in time, from the connector: it isn't running (giving up yourself stays giving up) */
+const notRunning = (e: unknown) =>
+  e instanceof TypeError || (e as { code?: string })?.code === 'ConnectionRefused' || (e as Error)?.name === 'TimeoutError' ? new ConnectorNotRunning() : e
+
+/** an answer's body, up to `max` bytes; more than that, and it isn't the connector talking */
+async function readUpTo(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (Number(res.headers.get('content-length')) > max) {
+    void res.body?.cancel()
+    throw new ConnectorNotRunning()
+  }
+  const reader = res.body?.getReader()
+  if (!reader) return new Uint8Array(new ArrayBuffer(0))
+  const parts: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > max) {
+        void reader.cancel()
+        throw new ConnectorNotRunning()
+      }
+      parts.push(value)
+    }
+  } catch (e) {
+    throw notRunning(e)
+  }
+  const all = new Uint8Array(new ArrayBuffer(size))
+  let at = 0
+  for (const p of parts) all.set(p, (at += p.length) - p.length)
+  return all
+}
+/** a hello, a refusal or a new connection: always small */
+const SMALL = 16 * 1024
+/** the most an answer from GitHub can be (a big picture, sealed) */
+const LARGEST = 160 * 1024 * 1024
+const readJson = async (res: Response) => {
+  try {
+    return JSON.parse(new TextDecoder().decode(await readUpTo(res, SMALL))) as unknown
+  } catch (e) {
+    if (e instanceof ConnectorNotRunning) throw e
+    return null
   }
 }
 
 /** how long the connector has to say hello (tests shorten it) */
-export const connectorTiming = { hello: 10_000 }
+export const connectorTiming = { hello: 10_000, pair: 10_000 }
 
 /** which start of the connector each pairing greeted, until something about it doesn't check out */
 const boots = new Map<string, Promise<string | Response>>()
@@ -74,13 +120,13 @@ async function hello(c: ConnectorRef): Promise<string | Response> {
   const nonce = newNonce()
   try {
     const res = await askConnector(c.port, '/hello', { method: 'POST', headers: { [CONNECTOR_HEADER]: `${await keyId(c.secret)}.${nonce}` }, signal: AbortSignal.timeout(connectorTiming.hello) })
-    if (res.status === 401 && res.headers.get(CONNECTOR_HEADER) === 'not-paired') return res
-    const boot = res.ok ? ((await res.json().catch(() => null)) as { boot?: unknown } | null)?.boot : undefined
+    if (res.status === 401 && res.headers.get(CONNECTOR_HEADER) === 'not-paired') return new Response(await readUpTo(res, SMALL), { status: 401, headers: res.headers })
+    const boot = res.ok ? ((await readJson(res)) as { boot?: unknown } | null)?.boot : undefined
     if (typeof boot !== 'string' || !sameMac(res.headers.get(PROOF_HEADER) ?? '', await helloMac(c.secret, nonce, boot))) throw new ConnectorNotRunning()
     return boot
   } catch (e) {
     // stopped with Ctrl+Z, or anything else that takes the call and never answers
-    throw (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError' ? new ConnectorNotRunning() : e
+    throw (e as Error)?.name === 'AbortError' ? new ConnectorNotRunning() : notRunning(e)
   }
 }
 
@@ -89,9 +135,9 @@ function until<T>(p: Promise<T>, signal?: AbortSignal | null): Promise<T> {
   if (!signal) return p
   if (signal.aborted) return Promise.reject(signal.reason)
   return new Promise<T>((ok, no) => {
-    const stop = () => no(signal.reason)
-    signal.addEventListener('abort', stop, { once: true })
-    p.then(ok, no).finally(() => signal.removeEventListener('abort', stop))
+    // left in place on purpose: in Bun, taking the last listener off AbortSignal.timeout stops its clock for good
+    signal.addEventListener('abort', () => no(signal.reason), { once: true })
+    p.then(ok, no)
   })
 }
 
@@ -137,7 +183,13 @@ export async function viaConnector(c: ConnectorRef, method: string, path: string
       forget(greeted)
       throw e
     }
-    const body = new Uint8Array(await res.arrayBuffer())
+    let body: Uint8Array<ArrayBuffer>
+    try {
+      body = await readUpTo(res, res.ok ? LARGEST : SMALL)
+    } catch (e) {
+      forget(greeted)
+      throw e
+    }
     const opened = res.ok ? await openAnswer(await sessionKey(c.secret, boot), await keyId(c.secret), sealed.nonce, body) : null
     if (opened) return new Response([204, 205, 304].includes(opened.status) ? null : (opened.body as Uint8Array<ArrayBuffer>), { status: opened.status, headers: opened.headers })
     forget(greeted)
@@ -152,10 +204,11 @@ export async function viaConnector(c: ConnectorRef, method: string, path: string
 
 /** connect this browser with the code from the link. null = the code is used up or too old */
 export async function pair(port: number, code: string): Promise<{ key: string; login: string } | 'gh-signed-out' | null> {
-  const res = await askConnector(port, '/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+  const res = await askConnector(port, '/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(connectorTiming.pair) })
+  const said = (await readJson(res)) as { secret?: unknown; login?: unknown } | null
   if (res.headers.get(CONNECTOR_HEADER) === 'gh-signed-out') return 'gh-signed-out'
-  if (!res.ok) return null
-  const { secret, login } = (await res.json().catch(() => ({}))) as { secret?: unknown; login?: unknown }
+  if (!res.ok || !said) return null
+  const { secret, login } = said
   // what a key from the connector looks like; anything else wasn't made by it
   if (typeof secret !== 'string' || !/^[\w-]{43}$/.test(secret) || typeof login !== 'string' || !/^[\w-]{1,39}$/.test(login)) return null
   return { key: connectorKey({ port, secret }), login }
