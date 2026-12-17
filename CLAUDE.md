@@ -3,8 +3,9 @@
 Sprawniej is our internal tool for planning and tracking work: issues, teams, projects and views with emojis, in a
 list or on a board. It is a
 static web app (GitHub Pages). **The workspace is a GitHub repo**: every issue, comment and view is a small file
-in it, and the app saves by committing and pushing. There is no server of our own. Sign-in is a classic GitHub
-token, so your GitHub account is your Sprawniej account.
+in it, and the app saves by committing and pushing. There is no server of our own. Sign-in goes through the GitHub
+CLI, by a small connector on each person's computer (`connector/gh-sprawniej`), with a classic GitHub token as the
+fallback where it can't run (phones, Safari). Either way your GitHub account is your Sprawniej account.
 
 Read before changing things:
 - [docs/architecture.md](docs/architecture.md): how the pieces fit, how saving and syncing work, merge rules
@@ -12,6 +13,8 @@ Read before changing things:
 - [docs/design.md](docs/design.md): how screens should look
 - [docs/linear-import.md](docs/linear-import.md): what the Linear import brings over
 - [docs/user-guide.md](docs/user-guide.md): the guide for teammates (also the in-app Help page)
+- [docs/gh-connector.md](docs/gh-connector.md): how the GitHub CLI connector works, what it lets through and why
+- [docs/connector-setup.md](docs/connector-setup.md): setting the connector up, for teammates (linked from the app)
 
 ## Golden rules
 - **No Save buttons, ever.** Every change saves by itself. If something seems to need one, it needs auto-save instead.
@@ -49,7 +52,9 @@ Read before changing things:
 `src/app` frame and routes · `src/model` schemas and statuses · `src/data` store, selectors, actions ·
 `src/features/<area>` screens · `src/components` small shared pieces · `src/ui` shadcn components (generated with
 `bunx --bun shadcn@latest add <name>`; fix the `cn` import to `@/lib/utils` after adding) · `src/github` every call to
-GitHub · `src/sync` the local copy, saving, pulling and merging · `src/session.ts` who is signed in.
+GitHub (straight with a key, or through the connector in `src/github/connector.ts`) · `src/sync` the local copy, saving,
+pulling and merging · `src/session.ts` who is signed in · `connector/gh-sprawniej` the GitHub CLI connector, a `gh`
+extension (`protocol.ts` is shared with the app; tests in `tests/connector-*.test.ts`).
 
 ## Releasing
 `main` deploys to GitHub Pages and **real people use it**.
@@ -62,6 +67,10 @@ GitHub · `src/sync` the local copy, saving, pulling and merging · `src/session
   - MINOR: a new feature, or a visible change to how something works.
   - MAJOR: the repo format changes, or people's habits break.
 - Source-only work (docs, tests, invisible refactors) doesn't bump anything.
+- **The connector goes first.** It passes on only the calls the app makes (`connector/gh-sprawniej/rules.ts`). A new
+  call to GitHub, a call with other parameters or body, or a new top folder in a workspace (`OURS`) needs a rule in the
+  connector and a connector release before the app that uses it is merged, or people's saves get refused. The
+  connector is released from its own repository (docs/gh-connector.md, "Before a release").
 
 ## Commits
 Title line only, plain words. No AI attribution trailers.
@@ -72,13 +81,24 @@ Title line only, plain words. No AI attribution trailers.
   in a scratch folder, `chromium.launchPersistentContext('<scratch>/profile', { channel: 'chrome', headless: true,
   serviceWorkers: 'block' })` against `bunx vite preview --port 5299` of a fresh `bun run build`. Blocking the
   service worker stops the PWA cache from serving an older build.
+- Browser checks sign in **through the connector**, as people do. Run this checkout's connector on a port of its own
+  with throwaway settings, never the user's own (port 47615, `~/.config/sprawniej-connector`), and always with
+  `--no-open`, so it never opens the user's browser:
+  `XDG_CONFIG_HOME=<scratch>/cfg bun connector/gh-sprawniej/main.ts --no-open --port 47617 --app http://localhost:5299/`.
+  It starts in the background and prints a link. A built app talks only to port 47615, so the test browser sends
+  `http://127.0.0.1:47615/*` on to the test port (`context.route`, keeping `Host` and `Content-Length`), and opens the
+  link with 47615 in it. Stop it afterwards with the same `XDG_CONFIG_HOME` and `main.ts stop --port 47617`.
+- A GitHub key is still the fallback (phones, Safari). When a change touches signing in, check it with a key too.
 - Two people at once: two origins (ports 5298 and 5297) have separate storage. Two tabs on the same origin share
-  one leader (docs/architecture.md, "Several tabs"); test both.
+  one leader (docs/architecture.md, "Several tabs"); test both. Each person gets a connector of their own (its own
+  port, `--app` and `XDG_CONFIG_HOME`). A link connects the account gh uses when it is made, so sign gh in to both
+  test accounts (`gh auth login` twice) and `gh auth switch` before making each link.
 - Sync tests use a throwaway repo, never a real team's workspace.
 - `window.sprawniej` has `data` (the store), `actions` (everything a person can do) and `sync` (`status`, `workspace()`),
   so a script can drive and check the app without clicking through every screen. Call `sync.workspace().syncNow()` to
   sync at once instead of waiting 30 s (in a follower tab it asks the leader, which skips checks closer than 5 s apart).
 - Never write a GitHub key into a file (scripts, `.env`, the repo). Pass it as an environment variable for one command.
+  The connector needs none, it uses gh's own sign-in.
 
 ## Design
 Follow [docs/design.md](docs/design.md). Use a shadcn component before writing a new one. Bright colours are only for

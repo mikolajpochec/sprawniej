@@ -1,6 +1,7 @@
 # How Sprawniej works
 
-Sprawniej is a web page and nothing else. There is no server of ours. The data lives in a **GitHub repo** that
+Sprawniej is a web page and nothing else. There is no server of ours (the GitHub CLI connector runs on each
+person's own computer, see "Signing in"). The data lives in a **GitHub repo** that
 the team picks: each issue, comment, view and project is a small file there. The page keeps a copy of that repo in
 the browser, changes files when you work, and sends the changes to GitHub on its own.
 

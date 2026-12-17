@@ -20,22 +20,9 @@ Sprawniej page  --->  connector on 127.0.0.1:47615  --->  api.github.com
 
 CLAUDE.md says "**Classic tokens only.** No fine-grained tokens, no OAuth app, no proxy server." The connector is
 written there as the one exception (decided 2026-12-17). It is a proxy on the person's own computer, not a server of
-ours, and the key it uses is the GitHub CLI's own; we register no OAuth app and keep no secret. Before a release,
-these still need rewording to match.
-
-- CLAUDE.md
-  - Line 6: "There is no server of our own. Sign-in is a classic GitHub token".
-  - Lines 9 to 14 ("Read before changing things"): add `docs/gh-connector.md`.
-  - Line 51: `src/github` is "every call to GitHub", which the connector now also makes. Add `connector/` to the
-    code map.
-  - Releasing (lines 54 to 64): a new GitHub call, or a new top folder in a workspace, needs a connector release
-    first (see "Before a release").
-  - Testing (lines 69 to 81): how to run the connector in tests (its own port, a throwaway pairings folder, always
-    `--no-open`).
-- `README.md`: "Sign in with your GitHub account" next to "No server".
-- `docs/architecture.md`: line 7 ("we only ever talk to GitHub"), and the opening "There is no server of ours",
-  which stays true only if a program on the person's own computer doesn't count as one.
-- `src/github/api.ts` line 3 still calls the connector optional.
+ours, and the key it uses is the GitHub CLI's own; we register no OAuth app and keep no secret. CLAUDE.md also says
+how sign-in works now, where the connector's code lives, that it is released before the app that needs it, and that
+browser checks sign in through it.
 
 Making keys go away later (the warning in the app promises it) needs its own decision, including what phones and
 Safari get then.
@@ -328,7 +315,6 @@ What it doesn't solve:
 
 ## Before a release
 
-1. Update the places listed under "The project rule" above.
 2. Publish `connector/gh-sprawniej` as its own repository, `mikolajpochec/gh-sprawniej` (the name gh needs, and what
    `CONNECTOR_INSTALL` in `src/config.ts` points at), and release it before merging the app. Release only `build.sh`
    builds, named as gh looks for them (`gh-sprawniej-darwin-arm64`, `-darwin-amd64`, `-linux-amd64`,
