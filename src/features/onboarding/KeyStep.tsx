@@ -10,6 +10,7 @@ import type { Person } from '@/model/schema'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
 import { Warning } from '@/components/Warning'
+import { CONNECTOR_GUIDE } from '@/config'
 import { Problem } from './Step'
 
 function Picture({ n, caption, children }: { n: number; caption: ReactNode; children: ReactNode }) {
@@ -58,7 +59,10 @@ export function KeyWarning({ className }: { className?: string }) {
   return (
     <Warning title="A GitHub key is the less safe way to sign in" className={className}>
       Anyone who gets the key from this browser can open and change every repository your GitHub account can. Sprawniej will stop accepting keys in a future version, so sign in
-      through the GitHub CLI when you can.
+      through the GitHub CLI connector when you can.{' '}
+      <a href={CONNECTOR_GUIDE} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-amber-200 underline underline-offset-2">
+        How to set it up <ExternalLink className="size-3" />
+      </a>
     </Warning>
   )
 }

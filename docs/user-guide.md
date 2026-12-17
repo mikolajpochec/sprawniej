@@ -11,7 +11,8 @@ You need two things, and the join link walks you through both:
    link helps you make one (it's free).
 2. **The GitHub CLI on your computer.** By default Sprawniej talks to GitHub through the GitHub CLI (`gh`),
    using a small connector installed on your computer. Your sign-in stays in gh, and your browser keeps no
-   GitHub key. Set it up once in a terminal:
+   GitHub key. Set it up once in a terminal (the [step-by-step guide](https://github.com/mikolajpochec/sprawniej/blob/main/docs/connector-setup.md)
+   has more, like what to do when something doesn't work):
    1. Install it from [cli.github.com](https://cli.github.com) and sign in with `gh auth login`.
    2. Install the connector with `gh extension install mikolajpochec/gh-sprawniej`.
    3. Run `gh sprawniej`. The first time, on a Mac or Linux, it offers to start by itself whenever you log in to
