@@ -14,18 +14,21 @@ import { connectorBlocked } from './signInWay'
 import { Button } from '@/ui/button'
 import { Problem, Step } from './Step'
 
-const AGAIN = 'Run “gh sprawniej” in a terminal for a new link.'
+const again = (typed: boolean) => `Run “gh sprawniej” in a terminal for a new ${typed ? 'code' : 'link'}.`
 
 export function ConnectScreen() {
   const [, navigate] = useLocation()
   // the published app talks only to the connector's own port; a development build to any
   const [link] = useState(() => readConnectLink(location.hash, import.meta.env.DEV))
+  /** the code was typed on the sign-in screen (whose button was the click this needs), not a link opened */
+  const [typed] = useState(() => (history.state as { typed?: boolean } | null)?.typed === true)
+  const AGAIN = again(typed)
   const { user, token, signIn } = useSession()
   const [busy, setBusy] = useState(false)
   // Safari never lets the page reach the connector; the link is still good in another browser
   const [blocked] = useState(() => connectorBlocked())
   const [copied, setCopied] = useState(false)
-  const [problem, setProblem] = useState<string | undefined>(link ? undefined : `This link isn’t complete. ${AGAIN}`)
+  const [problem, setProblem] = useState<string | undefined>(link ? undefined : `This link isn’t complete. ${again(false)}`)
   /** connected already, but GitHub didn't answer: the code is used up, so only the rest is tried again */
   const [key, setKey] = useState<string>()
   /** connected half way and then left: the connector forgets this browser again */
@@ -56,7 +59,7 @@ export function ConnectScreen() {
       if (!k) {
         const got = await pair(link.port, link.code)
         if (got === 'gh-signed-out') return setProblem(`The GitHub CLI is signed out. Run “gh auth login” in a terminal. ${AGAIN}`)
-        if (!got) return setProblem(`This link was used already, or it’s too old. ${AGAIN}`)
+        if (!got) return setProblem(`${typed ? 'This code doesn’t match, was used already, or is too old.' : 'This link was used already, or it’s too old.'} ${AGAIN}`)
         if (user && user.login.toLowerCase() !== got.login.toLowerCase()) {
           void unpair(got.key)
           return setProblem(`The GitHub CLI is signed in as @${got.login}, but here you’re @${user.login}. Sign out of Sprawniej first, or run “gh auth switch”. ${AGAIN}`)
@@ -95,6 +98,16 @@ export function ConnectScreen() {
       setBusy(false)
     }
   }
+
+  // a typed code connects at once, once; after a reload the button is there instead
+  const started = useRef(false)
+  useEffect(() => {
+    if (!typed || started.current || !link || blocked) return
+    started.current = true
+    history.replaceState(null, '', location.hash)
+    void connect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <Step

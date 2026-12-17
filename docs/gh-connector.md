@@ -119,7 +119,15 @@ Removing the extension alone leaves the LaunchAgent or service, which then fails
    other people on the computer could read it (`open.ts`). macOS gets it through AppleScript's input, Linux opens a
    page only the person can read, which moves on to the link. On Windows PowerShell gets it through its input, but
    then has to hand it to the browser as an argument.
-2. The person presses Connect. The connector makes a random secret for this browser and gives it to the page in
+
+   Next to the link it shows a short code for the same thing (8 letters and digits from Crockford's base 32, shown as
+   `K7F2-QXM9`, made by `newShortCode` in `protocol.ts`), to type on the sign-in screen when opening the link isn't
+   handy. Only its hash is kept, with the link's code. Using either one uses both. As 40 bits could be guessed, the
+   short code stops working after 10 wrong tries of any code (the link's goes on); a program on the computer can
+   use that to spoil it, never to connect. A typed code always goes to port 47615, so with `--port` only the link is
+   shown. The form's button is the click Chrome needs, so the connect screen connects at once (`history.state.typed`),
+   and a reload shows its button instead.
+2. The person presses Connect (or typed the code). The connector makes a random secret for this browser and gives it to the page in
    exchange for the code (`POST /pair`, the one request that isn't sealed, as nothing is shared yet). It reads at
    most 4 KiB of that request, and none of it when it is bigger or doesn't say its size. A code made before the
    connector last got the port doesn't work (something else may have held it meanwhile). The page gives up on an

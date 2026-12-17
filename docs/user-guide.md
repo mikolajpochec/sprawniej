@@ -15,8 +15,9 @@ You need two things, and the join link walks you through both:
    1. Install it from [cli.github.com](https://cli.github.com) and sign in with `gh auth login`.
    2. Install the connector with `gh extension install mikolajpochec/gh-sprawniej`.
    3. Run `gh sprawniej`. The first time, on a Mac or Linux, it offers to start by itself whenever you log in to
-      your computer. Say yes, so your work is always saved. Then it opens Sprawniej to connect your browser (if
-      it asks, press Enter). If it opens a different browser, copy the link it shows into the one you use.
+      your computer. Say yes, so your work is always saved. Then it shows a link and a short code (like
+      `K7F2-QXM9`). Open the link, or type the code on Sprawniej's sign-in screen. Either works once, for ten
+      minutes.
       Without starting by itself (on Windows, or if you said no), keep the window where it runs open while you
       work.
 

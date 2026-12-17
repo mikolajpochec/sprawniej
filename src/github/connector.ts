@@ -5,7 +5,7 @@
  * checks the connector's signed hello, then seals each request, and answers the connector didn't seal are not
  * believed (connector/gh-sprawniej/protocol.ts).
  */
-import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, sameMac, SEALED_PATH, sealRequest, sessionKey } from '../../connector/gh-sprawniej/protocol.ts'
+import { CONNECTOR_HEADER, DEFAULT_PORT, helloMac, keyId, newNonce, openAnswer, PROOF_HEADER, readShortCode, sameMac, SEALED_PATH, sealRequest, sessionKey } from '../../connector/gh-sprawniej/protocol.ts'
 
 export { CONNECTOR_HEADER, DEFAULT_PORT }
 
@@ -38,6 +38,12 @@ export function readConnectorKey(key: string): ConnectorRef | null {
 }
 
 export const isConnector = (key: string | undefined): boolean => !!key && readConnectorKey(key) !== null
+
+/** where a code typed on the sign-in screen leads: the connect screen, as the link would, or null when it is no code */
+export function typedConnectPath(typed: string): string | null {
+  const code = readShortCode(typed)
+  return code && `/connect/${DEFAULT_PORT}/${code}`
+}
 
 /** `#/connect/<port>/<code>`, the link the connector opens. Only the connector's own port, unless `anyPort` (a development build) */
 export function readConnectLink(hash: string, anyPort = false): { port: number; code: string } | null {
