@@ -269,8 +269,8 @@ describe('starting it', () => {
       (r) => r.headers.has('x-sprawniej-connector'),
       () => false,
     )
-  const stopAt = (port: string, cfg: string) =>
-    Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', MAIN, 'stop', '--port', port], {
+  const stopAt = (port: string, cfg: string, more: string[] = []) =>
+    Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', MAIN, 'stop', '--port', port, ...more], {
       cwd: root,
       env: { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, cfg), GH_PATH: gh },
       timeout: 10_000,
@@ -338,6 +338,18 @@ describe('starting it', () => {
       const said = await new Response(other.stderr).text()
       expect(await other.exited).toBe(1)
       expect(said).toContain('another address')
+      // with --app, only a connector for that address
+      const wrong = stopAt(port, 'cfg-app', ['--app', 'http://localhost:4000/'])
+      expect(wrong.stdout.toString()).toContain('another address')
+      expect(await fetch(`http://127.0.0.1:${port}/hello`, { method: 'POST' }).then(() => true, () => false)).toBe(true)
+      const right = stopAt(port, 'cfg-app', ['--app', 'http://localhost:5173/'])
+      expect(right.stdout.toString()).toContain('for http://localhost:5173/ is stopped')
+      expect(await fetch(`http://127.0.0.1:${port}/hello`, { method: 'POST' }).then(() => true, () => false)).toBe(false)
+      // without it, any connector on the port
+      const again = running(['--no-open', '--port', port, '--app', 'http://localhost:5173/'], 'cfg-app')
+      await readUntil(again, /#\/connect\//)
+      again.kill()
+      await again.exited
       const stopped = stopAt(port, 'cfg-app')
       expect(stopped.stdout.toString()).toContain('stopped')
       expect(await fetch(`http://127.0.0.1:${port}/hello`, { method: 'POST' }).then(() => true, () => false)).toBe(false)

@@ -79,7 +79,8 @@ how to stop it. Either way it then only makes a link. It makes one at once (run 
 is connected yet), Enter makes a new one, and Ctrl+C closes it and ends the link, while the connector goes on. Only
 then it says how to stop the connector. `gh sprawniej stop` ends the process named in `running-<port>.json` with
 SIGTERM, only when a connector answers on the port and `ps` shows that process runs `serve` (a number reused by
-another program is left alone). It ends cleanly, so launchd and systemd don't start it again before the next login. It writes the code into the pairings file,
+another program is left alone). With `--app` it stops only a connector for that address; the hint shown as the link
+closes repeats the `--app` and `--port` of the run (`stopCommand` in `flow.ts`). It ends cleanly, so launchd and systemd don't start it again before the next login. It writes the code into the pairings file,
 which the running connector reads on each request, opens the link, and waits until a browser used it ("A browser
 connected as @login") or the person presses Ctrl+C, which ends the link. Enter makes a new link and ends the one
 before. Run by a script with a browser connected already, it makes none. A link connects the account gh is signed
