@@ -153,6 +153,44 @@ describe('starting it', () => {
       stdin: 'ignore',
     })
 
+  test('with the connector already running (as after login), gh sprawniej makes a link for it and waits until a browser connects', async () => {
+    const free = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
+    const port = String(free.port)
+    void free.stop(true)
+    const env = { PATH: '/usr/bin:/bin', HOME: root, XDG_CONFIG_HOME: join(root, 'cfg-svc'), GH_PATH: gh }
+    const cmd = (args: string[]) => [process.execPath, '--no-env-file', '--config=/dev/null', MAIN, ...args]
+    const service = Bun.spawn(cmd(['serve', '--port', port]), { cwd: root, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+    try {
+      for (let i = 0; i < 100 && !existsSync(join(root, 'cfg-svc', 'sprawniej-connector', 'running.json')); i++) await Bun.sleep(50)
+      const cli = Bun.spawn(cmd(['--no-open', '--port', port]), { cwd: root, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+      const reader = cli.stdout.getReader()
+      let out = ''
+      let code: string | undefined
+      for (let i = 0; i < 100 && !code; i++) {
+        const { value, done } = await reader.read()
+        if (done) break
+        out += new TextDecoder().decode(value)
+        code = new RegExp(`#/connect/${port}/([\\w-]+)`).exec(out)?.[1]
+      }
+      expect(code).toBeDefined()
+      const paired = await fetch(`http://127.0.0.1:${port}/pair`, { method: 'POST', headers: { Origin: 'https://mikolajpochec.github.io', 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+      expect(paired.status).toBe(200)
+      const exited = await Promise.race([cli.exited, Bun.sleep(5000).then(() => 'still running')])
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        out += new TextDecoder().decode(value)
+      }
+      expect(exited).toBe(0)
+      expect(out).toContain('connected as @ana')
+    } finally {
+      service.kill()
+      await service.exited
+    }
+    // the service itself never shows a link: it may be written to a log others can read
+    expect(await new Response(service.stdout).text()).not.toContain('#/connect/')
+  })
+
   test('a second connector on the same port is told the port is taken', () => {
     const first = Bun.serve({ hostname: '127.0.0.1', port: 0, reusePort: true, fetch: () => new Response('first') })
     const run = start(['--port', String(first.port)], { GH_PATH: gh })

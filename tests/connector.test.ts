@@ -324,6 +324,30 @@ function memory(): { load: () => State; save: (s: State) => void; saves: number;
 }
 
 describe('Pairings', () => {
+  test('the program that made a code can tell when it was used, ended or replaced', () => {
+    let now = 0
+    const p = new Pairings(memory(), () => now)
+    const code = p.newCode('ana')
+    expect(p.codeState(code)).toBe('waiting')
+    p.useCode(code)
+    expect(p.codeState(code)).toBe('used')
+    const next = p.newCode('ana')
+    const newer = p.newCode('ana')
+    expect(p.codeState(next)).toBe('gone')
+    now += CODE_LASTS + 1
+    expect(p.codeState(newer)).toBe('gone')
+  })
+
+  test('a program lets go only of its own code', () => {
+    const p = new Pairings(memory())
+    const mine = p.newCode('ana')
+    const theirs = p.newCode('ana')
+    p.dropCode(mine)
+    expect(p.codeState(theirs)).toBe('waiting')
+    p.dropCode(theirs)
+    expect(p.codeState(theirs)).toBe('gone')
+  })
+
   test('a code lets one browser in, once, as the account it was made for', () => {
     const p = new Pairings(memory())
     const code = p.newCode('ana')

@@ -27,10 +27,15 @@ GitHub repo (for example acme/sprawniej-data) = the workspace
 
 ## Signing in
 
-- You paste a **classic GitHub token** with the `repo` scope. In the app we call it a "GitHub key".
+- On a computer you sign in through the **GitHub CLI**: a `gh` extension on your computer (the connector) passes the
+  app's requests to GitHub with gh's own sign-in, so the browser keeps no GitHub key (docs/gh-connector.md).
+- Where that can't work (a phone, Safari, a computer you can't install on) you paste a **classic GitHub token** with
+  the `repo` scope. In the app we call it a "GitHub key". The app warns that it is the less safe way and will stop
+  being accepted in a future version.
 - The app asks GitHub who you are (`GET /user`) and uses your login, name and picture. That is your account.
   There are no separate passwords.
-- The token stays in this browser (localStorage). Signing out removes it.
+- The token, or `connector:<port>:<secret>` for the connector, stays in this browser (localStorage). Signing out
+  removes it.
 - People in a workspace are the people GitHub lets in (`GET /repos/{owner}/{repo}/assignees`). Each person also
   writes `people/<login>.json` the first time they open the workspace, so names and pictures work offline.
 - Anyone who can push to the repo can change anything. We don't sign files.
@@ -54,9 +59,11 @@ The link opens a wizard with one step per screen:
 2. **GitHub account**: "I have one" or "Create one" (opens github.com/signup).
 3. **Accept the invitation**: a button to GitHub's invitation page. The app checks every few seconds and moves on
    by itself once it is accepted.
-4. **Make your key**: a button opens GitHub's token page with everything filled in, next to three small
-   screenshots (scroll down, press the green button, copy). The pasted key is checked at once, and errors say what
-   to do ("This key can't open Acme's workspace yet. Did you accept the invitation in step 3?").
+4. **Sign in**: the GitHub CLI's steps (install it, add the extension, run `gh sprawniej`), and once the browser is
+   connected the app comes back to the join link. Below them, or straight away on a phone or in Safari, **Make your
+   key**: a button opens GitHub's token page with everything filled in, next to three small screenshots (scroll
+   down, press the green button, copy), under a yellow warning that keys are the less safe way. The pasted key is
+   checked at once, and errors say what to do.
 5. **That's you!**: your GitHub picture and name, and "Let's go".
 
 Join links use the app's public address: `VITE_PUBLIC_URL` at build time, or else the address the app is served
