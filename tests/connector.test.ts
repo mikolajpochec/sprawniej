@@ -76,6 +76,11 @@ describe('in the browser', () => {
     })
     const failed = (await Promise.all(calls.map(([name, p]) => p.then(() => null, (e: unknown) => `${name}: ${(e as Error).message}`)))).filter(Boolean)
     expect(failed).toEqual([])
+    // every call to GitHub in api.ts is tried above: a new one fails here until it is, and until the connector lets it through
+    const tried = new Set(calls.map(([name]) => name.replace(/Odd$|^createOrgRepo$/, (m) => (m === 'Odd' ? '' : 'createRepo'))))
+    const noCall = ['GitHubError', 'NotFastForward', 'isBadKey', 'isOffline', 'parseRepo', 'plainError', 'repoKey', 'request', 'retryAtFrom', 'toPerson']
+    const untried = Object.entries(api).filter(([name, v]) => typeof v === 'function' && !tried.has(name) && !noCall.includes(name)).map(([name]) => name)
+    expect(untried).toEqual([])
     expect(seen.length).toBeGreaterThan(25)
     expect(seen.every((s) => s.auth === 'Bearer gho_ana')).toBe(true)
   })

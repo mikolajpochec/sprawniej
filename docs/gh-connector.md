@@ -334,8 +334,9 @@ What it doesn't solve:
    released commit. Say what `--pin` means for updates. A pinned install doesn't upgrade, so the "update the
    connector" message has to mention it.
 2. Agree how versions may differ. Every API call the app adds, and every new top folder in a workspace (`OURS`),
-   needs a rule in the connector first, so release the connector before the app that uses it. Add a test that runs every call in `src/github/api.ts` through
-   `rules.ts` across repositories of each kind, so a new call without a rule fails in CI.
+   needs a rule in the connector first, so release the connector before the app that uses it. `tests/connector.test.ts`
+   ("every request Sprawniej makes gets through") runs every call in `src/github/api.ts` through the real connector,
+   and fails when `api.ts` gains a call it doesn't try, so a new call without a rule fails in CI.
 3. Try starting at login for real on macOS and Linux (a login after `gh sprawniej`, `launchctl` and `systemctl`
    answers, the log), and decide whether Windows gets it (a Scheduled Task or the Run key). The tests only check the
    files and commands.
