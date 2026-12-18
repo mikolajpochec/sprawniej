@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.13.2: The connector shows only your workspaces
+*2026-12-18*
+
+- Signed in with the GitHub CLI, the list of workspaces shows only your Sprawniej workspaces, and nothing else of yours on GitHub reaches the page. Get this with “gh extension upgrade sprawniej”
+
 ## 1.13.1: The connector shows its link, without opening a browser
 *2026-12-18*
 

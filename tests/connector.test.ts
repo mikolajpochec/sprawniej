@@ -54,17 +54,17 @@ describe('in the browser', () => {
 
   test('every request Sprawniej makes gets through', async () => {
     const key = connectorKey({ port: local.port!, secret: ana() })
-    world.empty.add('ana/w')
+    world.empty.add('ana/workspace-sprawniej-w')
     fake.answer = (req) => {
       const p = new URL(req.url).pathname
       if (p === '/graphql') return Response.json({ data: { repository: { b0: { text: 'x', isBinary: false, isTruncated: false }, object: { history: { nodes: [] } } } } })
       if (p.endsWith(`/git/trees/${TREE}`)) return Response.json({ tree: [], truncated: false })
-      if (p === '/user/repository_invitations') return Response.json([{ id: 3, repository: { full_name: api.repoKey(r) } }])
+      if (p === '/user/repository_invitations') return Response.json([{ id: 3, repository: { name: r.repo, full_name: api.repoKey(r) } }])
       if (/(repos|orgs|assignees|collaborators|invitations|members)$/.test(p) && req.method === 'GET') return Response.json([])
       return Response.json({ sha: SHA, object: { sha: SHA }, id: 1, slug: 'x', login: 'x', type: 'User', commit: { sha: SHA }, tree: { sha: TREE }, state: 'active', role: 'admin' })
     }
     const author = { name: 'Ana', email: 'a@example.com' }
-    const w = { owner: 'ana', repo: 'w' }
+    const w = { owner: 'ana', repo: 'workspace-sprawniej-w' }
     const calls: [string, Promise<unknown>][] = Object.entries({
       checkKey: api.checkKey(key), getUser: api.getUser(key, 'ben'), getUserOdd: api.getUser(key, 'žaba'), getRepo: api.getRepo(key, r), listMyRepos: api.listMyRepos(key),
       listMyOrgs: api.listMyOrgs(key), createRepo: api.createRepo(key, 'ana', 'ana', 'workspace-sprawniej-w'), createOrgRepo: api.createRepo(key, 'acme', 'ana', 'workspace-sprawniej-w'), listPeople: api.listPeople(key, r),

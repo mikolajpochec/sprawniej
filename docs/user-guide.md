@@ -373,6 +373,9 @@ so only your teammates can see it. Pictures can be up to 10 MB.
   link to connect this browser.
 - **Removing it**: run `gh sprawniej setup` and answer no to starting by itself, then
   `gh extension remove sprawniej`.
+- **A workspace is missing from the list** (signed in with the GitHub CLI): Sprawniej lists only the workspaces it
+  made, whose name on GitHub starts with `workspace-sprawniej-`. If someone renamed one on GitHub, give it a name
+  that starts that way again.
 - **"You don't have access to this workspace"**: ask the person who invited you to invite you again, then accept the
   invitation on GitHub.
 - **Using a shared computer?** Open the menu under your name at the bottom left, choose **Sign out**, and confirm on
