@@ -202,11 +202,21 @@ seldom gets through (two requests while the page goes away), and the unused pair
   (`per_page=100`, a page number, `sort=updated`, the `affiliation` list, `recursive=1`, `per_page=300` on a
   compare), and nothing on writes. GraphQL history asks for exactly 100 entries. A new commit has exactly one parent.
   A save holds at most 50,000 files.
-- Everything that reads inside a repository or writes to it is for Sprawniej workspaces only: a repository with
-  `sprawniej.json` at the top (remembered for 10 minutes once seen). Reading a branch and the people who can be
-  assigned also work on an empty repository, as setting up a workspace needs them. The first file only goes into an
-  empty one. A request about another repository is refused as `not-workspace`, and the page says "Through the GitHub
-  CLI, Sprawniej opens only its own workspaces, or empty places to start one." A new workspace can only get a name
+- The connector only touches repositories named as the app names workspaces, `workspace-sprawniej-…` (any capitals,
+  `isWorkspaceName` in `rules.ts`). A request about any other repository is refused before GitHub is asked anything.
+  Among those, everything that reads inside a repository or writes to it, and its details (`GET /repos/…`), is for
+  Sprawniej workspaces only: a repository with `sprawniej.json` at the top (remembered for 10 minutes once seen).
+  Reading its details, a branch and the people who can be assigned also work on an empty repository, as setting up a
+  workspace needs them. The first file only goes into an empty one. A request about another repository is refused as
+  `not-workspace`, and the page says "Through the GitHub CLI, Sprawniej opens only its own workspaces, or empty places
+  to start one."
+- Lists are cut down before the page gets them. The list of the person's repositories (`/user/repos`) has only
+  workspaces and empty repositories named as one: the connector reads every page at once (up to 10) when the page
+  asks for the first, keeps the names that fit, and asks GitHub which of those are workspaces or empty in a few
+  GraphQL questions (50 repositories each, `isEmpty` and `HEAD:sprawniej.json`). Later pages come back empty, so the
+  page stops. If GitHub can't answer, nothing is listed. The list of invitations has only those to repositories named
+  as workspaces, and accepting one is checked against GitHub's own list first (before accepting, the person can't
+  look inside a private repository, so only its name is checked). A new workspace can only get a name
   the app gives (`workspace-sprawniej-` and lowercase letters, digits and dashes), so never one GitHub gives a
   meaning of its own (`.github`, `<name>.github.io`, the account's own name), however GitHub reads it.
 - Files are plain files in Sprawniej's own places: `sprawniej.json`, or inside `people/`, `labels/`, `statuses/`,
@@ -264,7 +274,7 @@ seldom gets through (two requests while the page goes away), and the unused pair
 
 What it doesn't solve:
 - While connected, the page can still read every workspace and change them as the app does. It can see the names of
-  all repositories and organizations, the basic details of any repository it can see, the person's own profile with
+  the person's organizations and workspaces (no other repository's name or details), the person's own profile with
   its private fields (`GET /user`, as with a key) and anyone's public profile (`GET /users/<login>`). It can create
   private repositories in the person's account or organizations and make them workspaces, as the app does when
   setting one up.
@@ -272,7 +282,7 @@ What it doesn't solve:
   administer. That account can then push anything, `.github` workflows included, outside the connector. The app needs
   this call to invite teammates, so it stays; a page that misuses the connection could use it to hand a workspace to
   someone. The same holds for a GitHub key today.
-- It accepts any repository invitation sent to the person, moves any branch of a workspace (not only the default),
+- It accepts any invitation to a repository named as a workspace, moves any branch of a workspace (not only the default),
   and author name and email in a commit are free text, as with a key.
 - Every save moves a branch, so workflows already in a workspace run as they would for any push. They can't be
   changed through the connector, and nothing at the top outside Sprawniej's places can be either, but a workflow

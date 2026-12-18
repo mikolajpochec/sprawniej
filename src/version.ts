@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.13.1'
+export const APP_VERSION = '1.13.2'
 
 export interface Release {
   version: string
@@ -18,6 +18,14 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.13.2',
+    date: '2026-12-18',
+    title: 'The connector shows only your workspaces',
+    notes: [
+      'Signed in with the GitHub CLI, the list of workspaces shows only your Sprawniej workspaces, and nothing else of yours on GitHub reaches the page. Get this with “gh extension upgrade sprawniej”',
+    ],
+  },
   {
     version: '1.13.1',
     date: '2026-12-18',
