@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.13.4: A small fix
+*2026-12-23*
+
+- Signing out removes everything Sprawniej kept about your sign-in in this browser
+
 ## 1.13.3: Staying signed in after a restart
 *2026-12-23*
 
