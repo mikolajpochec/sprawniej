@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.13.2'
+export const APP_VERSION = '1.13.3'
 
 export interface Release {
   version: string
@@ -18,6 +18,14 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.13.3',
+    date: '2026-12-23',
+    title: 'Staying signed in after a restart',
+    notes: [
+      'When the browser doesn’t hand over your sign-in (this can happen just after the computer starts), Sprawniej asks you to try again instead of showing the welcome screen, so you don’t have to sign in again',
+    ],
+  },
   {
     version: '1.13.2',
     date: '2026-12-18',
