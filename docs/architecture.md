@@ -36,7 +36,10 @@ GitHub repo (for example acme/sprawniej-data) = the workspace
 - The app asks GitHub who you are (`GET /user`) and uses your login, name and picture. That is your account.
   There are no separate passwords.
 - The token, or `connector:<port>:<secret>` for the connector, stays in this browser (localStorage). Signing out
-  removes it.
+  removes it. It is kept twice (`sprawniej-session` and `sprawniej-session-copy`, `src/sessionStore.ts`). When the
+  browser can't hand it over (an error, a damaged value, or none at all while workspace copies are still here), the
+  app asks to try again instead of showing the welcome screen, and saves nothing over it until a read works or the
+  person chooses to sign in again.
 - People in a workspace are the people GitHub lets in (`GET /repos/{owner}/{repo}/assignees`). Each person also
   writes `people/<login>.json` the first time they open the workspace, so names and pictures work offline.
 - Anyone who can push to the repo can change anything. We don't sign files.
@@ -213,7 +216,7 @@ the view's page changes the view for everyone. Two people changing different fil
 | `src/data` | The store, pure selectors (filter, group, sort), `actions.ts`, the save queue |
 | `src/github` | Every call to GitHub (REST and GraphQL), with errors in plain words |
 | `src/sync` | The browser copy, the save and pull loop, merging, renumbering, save pacing, the leading tab |
-| `src/session.ts` | Who is signed in, which workspace is open (localStorage) |
+| `src/session.ts` | Who is signed in, which workspace is open (localStorage, read through `src/sessionStore.ts`) |
 | `src/features/onboarding` | Sign-in, the join wizard, choosing and creating workspaces |
 | `src/features/*` | Screens, one folder per area (issues, views, projects, inbox, import, help…) |
 | `src/components` | Small shared pieces (avatar, empty state, segmented switch) |
