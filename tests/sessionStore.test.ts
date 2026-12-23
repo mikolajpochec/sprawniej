@@ -134,6 +134,30 @@ describe('the sign-in saved in this browser', () => {
     expect(b.m.get(SESSION_COPY_KEY)).toBe(saved('k2'))
   })
 
+  test('signing out keeps the first copy without a key and removes the second', () => {
+    const b = browser()
+    const s = keptSession(() => b)
+    s.setItem(SESSION_KEY, saved('k1'))
+    s.setItem(SESSION_KEY, saved(''))
+    expect(b.m.get(SESSION_KEY)).toBe(saved(''))
+    expect(b.m.has(SESSION_COPY_KEY)).toBe(false)
+  })
+
+  test('a second copy left over after signing out (an older version keeps only the first) is removed on the next read', () => {
+    const b = browser()
+    b.m.set(SESSION_KEY, saved(''))
+    b.m.set(SESSION_COPY_KEY, saved('k1'))
+    expect(keptSession(() => b).getItem(SESSION_KEY)).toBe(saved(''))
+    expect(b.m.has(SESSION_COPY_KEY)).toBe(false)
+  })
+
+  test('no second copy is made while signed out', () => {
+    const b = browser()
+    b.m.set(SESSION_KEY, saved(''))
+    keptSession(() => b).getItem(SESSION_KEY)
+    expect(b.m.has(SESSION_COPY_KEY)).toBe(false)
+  })
+
   test('removing takes out both copies', () => {
     const b = browser()
     const s = keptSession(() => b)

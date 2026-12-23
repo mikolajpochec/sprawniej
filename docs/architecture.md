@@ -36,7 +36,8 @@ GitHub repo (for example acme/sprawniej-data) = the workspace
 - The app asks GitHub who you are (`GET /user`) and uses your login, name and picture. That is your account.
   There are no separate passwords.
 - The token, or `connector:<port>:<secret>` for the connector, stays in this browser (localStorage). Signing out
-  removes it. It is kept twice (`sprawniej-session` and `sprawniej-session-copy`, `src/sessionStore.ts`). When the
+  removes it. While signed in it is kept twice (`sprawniej-session` and `sprawniej-session-copy`,
+  `src/sessionStore.ts`); signing out leaves the first without a key and removes the second. When the
   browser can't hand it over (an error, a damaged value, or none at all while workspace copies are still here), the
   app asks to try again instead of showing the welcome screen, and saves nothing over it until a read works or the
   person chooses to sign in again.

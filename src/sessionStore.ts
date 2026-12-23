@@ -2,7 +2,8 @@
  * Where the sign-in is kept in this browser (localStorage), read with care. A browser can fail to hand it over (an
  * error, or a value it can't give back), for example just after the computer starts. That must never read as "signed
  * out": the app would show the welcome screen and the next change would save an empty sign-in over the real one.
- * So it is kept twice, and while it can't be read nothing is written over it.
+ * So it is kept twice while signed in (the second copy goes away on signing out), and while it can't be read nothing
+ * is written over it.
  */
 import { create } from 'zustand'
 import type { StateStorage } from 'zustand/middleware'
@@ -11,6 +12,15 @@ export const SESSION_KEY = 'sprawniej-session'
 /** the same, a second time, in case one of them goes missing */
 export const SESSION_COPY_KEY = `${SESSION_KEY}-copy`
 const copyOf = (name: string) => `${name}-copy`
+
+/** a saved sign-in that holds a key (signing out leaves one without) */
+function hasKey(text: string): boolean {
+  try {
+    return !!(JSON.parse(text) as { state?: { token?: unknown } }).state?.token
+  } catch {
+    return false
+  }
+}
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -33,6 +43,17 @@ export function keptSession(store: () => Store): StateStorage {
       return 'bad'
     }
   }
+  /** the second copy follows the first while it holds a key, and goes away once it doesn't (signed out) */
+  const follow = (name: string, first: string) => {
+    try {
+      const copy = store().getItem(copyOf(name))
+      if (!hasKey(first)) {
+        if (copy !== null) store().removeItem(copyOf(name))
+      } else if (copy !== first) store().setItem(copyOf(name), first)
+    } catch {
+      /* the first one is there */
+    }
+  }
   const said = (unreadable: boolean, nothingSaved = false) => {
     const now = useSessionRead.getState()
     if (now.unreadable !== unreadable || now.nothingSaved !== nothingSaved) useSessionRead.setState({ unreadable, nothingSaved })
@@ -43,12 +64,7 @@ export function keptSession(store: () => Store): StateStorage {
       if (first !== null && first !== 'bad') {
         said(false)
         // saved before there was a second copy, or by an older version that keeps only the first
-        if (look(copyOf(name)) !== first)
-          try {
-            store().setItem(copyOf(name), first)
-          } catch {
-            /* the first one is there */
-          }
+        follow(name, first)
         return first
       }
       const second = look(copyOf(name))
@@ -68,11 +84,7 @@ export function keptSession(store: () => Store): StateStorage {
     setItem(name, value) {
       if (useSessionRead.getState().unreadable) return
       store().setItem(name, value)
-      try {
-        store().setItem(copyOf(name), value)
-      } catch {
-        /* the first one is saved */
-      }
+      follow(name, value)
     },
     removeItem(name) {
       if (useSessionRead.getState().unreadable) return
