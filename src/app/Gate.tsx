@@ -21,6 +21,7 @@ import { Problem, Step } from '@/features/onboarding/Step'
 import { Welcome } from '@/features/onboarding/Welcome'
 import { setWorkspace, useSync, workspace, Workspace } from '@/sync/engine'
 import { useSession } from '@/session'
+import { giveUpOnSavedSession, hasWorkspaceCopies, useSessionRead } from '@/sessionStore'
 import { Button } from '@/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/dialog'
 
@@ -224,13 +225,59 @@ function BadKeyDialog() {
   )
 }
 
+/**
+ * No sign-in saved at all (signing out leaves one without a key), yet workspace copies are here (signing out removes
+ * them): the browser lost the sign-in, or didn't hand it over. 'checking' while the copies are looked for.
+ */
+function useLostSignIn(nothingSaved: boolean): boolean | 'checking' {
+  /** whether workspace copies are here; null until looked */
+  const [copies, setCopies] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!nothingSaved || copies !== null) return
+    let stop = false
+    Promise.resolve(indexedDB.databases?.() ?? [])
+      .then(hasWorkspaceCopies, () => false)
+      .then((found) => !stop && setCopies(found))
+    return () => {
+      stop = true
+    }
+  }, [nothingSaved, copies])
+  return nothingSaved ? (copies ?? 'checking') : false
+}
+
+/** the sign-in saved in this browser couldn't be read: try again rather than start over, which would save over it */
+function SignInUnreadable() {
+  return (
+    <Step
+      title="We couldn’t read your sign-in"
+      footer={
+        <>
+          <Button onClick={() => location.reload()}>
+            <RefreshCw /> Try again
+          </Button>
+          <Button variant="ghost" onClick={giveUpOnSavedSession}>
+            Sign in again
+          </Button>
+        </>
+      }
+    >
+      <p className="text-muted-foreground">
+        This browser didn’t give Sprawniej the sign-in it saved. This can happen just after the computer starts. Nothing is lost, so try again in a moment.
+      </p>
+    </Step>
+  )
+}
+
 export function Gate({ children }: { children: ReactNode }) {
   const [loc] = useLocation()
   const { token, user, workspace: repo } = useSession()
+  const unreadable = useSessionRead((s) => s.unreadable)
+  const lost = useLostSignIn(useSessionRead((s) => s.nothingSaved) && !token)
   if (loc.startsWith('/join/')) return <JoinWizard />
   // a new link in the same tab (the connector opened another) starts the screen over
   if (loc.startsWith('/connect/')) return <ConnectScreen key={loc} />
-  if (!token || !user) return <Welcome />
+  if (unreadable || lost === true) return <SignInUnreadable />
+  if (!token || !user) return lost === 'checking' ? null : <Welcome />
   if (!repo) return <PickWorkspace />
   return <OpenWorkspace>{children}</OpenWorkspace>
 }

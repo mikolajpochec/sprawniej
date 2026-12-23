@@ -3,9 +3,10 @@
  * The GitHub key is kept here; signing out removes it together with the local copies of workspaces.
  */
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import type { RepoRef } from '@/github/api'
 import type { Person } from '@/model/schema'
+import { giveUpOnSavedSession, keptSession, SESSION_KEY } from '@/sessionStore'
 
 export interface Session {
   token: string
@@ -31,17 +32,24 @@ export const useSession = create<Session>()(
       workspace: null,
       recent: [],
       toured: false,
-      signIn: (token, user) => set({ token, user }),
+      // signing in or out on purpose is saved even over a sign-in this browser couldn't hand over
+      signIn: (token, user) => {
+        giveUpOnSavedSession()
+        set({ token, user })
+      },
       open: (ws) =>
         set((s) => ({
           workspace: ws,
           recent: [ws, ...s.recent.filter((r) => `${r.owner}/${r.repo}`.toLowerCase() !== `${ws.owner}/${ws.repo}`.toLowerCase())].slice(0, 10),
         })),
       close: () => set({ workspace: null }),
-      signOut: () => set({ token: '', user: null, workspace: null, recent: [], toured: false }),
+      signOut: () => {
+        giveUpOnSavedSession()
+        set({ token: '', user: null, workspace: null, recent: [], toured: false })
+      },
       set: (patch) => set(patch),
     }),
-    { name: 'sprawniej-session' },
+    { name: SESSION_KEY, storage: createJSONStorage(() => keptSession(() => localStorage)) },
   ),
 )
 
@@ -50,7 +58,7 @@ export const useSession = create<Session>()(
  * one this tab uses. This tab then starts over with the new one, so it never keeps asking with a key that is gone.
  */
 export function tokenChangedElsewhere(e: { key: string | null; newValue: string | null }, mine: string): boolean {
-  if (e.key !== 'sprawniej-session') return false
+  if (e.key !== SESSION_KEY) return false
   if (e.newValue === null) return mine !== ''
   try {
     const saved = (JSON.parse(e.newValue) as { state?: { token?: unknown } }).state?.token

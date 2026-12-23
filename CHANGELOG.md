@@ -3,6 +3,11 @@
 Versions are `MAJOR.MINOR.PATCH`: major = the repo format or the way you work changes, minor = a new feature,
 patch = fixes and polish. Written from `src/version.ts` by `bun scripts/changelog.ts`.
 
+## 1.13.3: Staying signed in after a restart
+*2026-12-23*
+
+- When the browser doesn’t hand over your sign-in (this can happen just after the computer starts), Sprawniej asks you to try again instead of showing the welcome screen, so you don’t have to sign in again
+
 ## 1.13.2: The connector shows only your workspaces
 *2026-12-18*
 
