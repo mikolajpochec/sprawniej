@@ -5,7 +5,7 @@
  * Numbering (see CLAUDE.md): MAJOR.MINOR.PATCH. Major = the repo format or the way you work changes,
  * minor = a new feature, patch = fixes and polish. Notes are written for the people using Sprawniej.
  */
-export const APP_VERSION = '1.13.3'
+export const APP_VERSION = '1.13.4'
 
 export interface Release {
   version: string
@@ -18,6 +18,12 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.13.4',
+    date: '2026-12-23',
+    title: 'A small fix',
+    notes: ['Signing out removes everything Sprawniej kept about your sign-in in this browser'],
+  },
   {
     version: '1.13.3',
     date: '2026-12-23',
